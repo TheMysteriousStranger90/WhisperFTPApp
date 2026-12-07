@@ -35,29 +35,40 @@ AzioWhisper FTP is app designed for seamless file management and transfer operat
 
 ## Application Data Directory
 
-AzioWhisper FTP stores all application data in your Documents folder for easy access and backup:
+AzioWhisper FTP keeps its data in your local application data folder, which is not synced by OneDrive:
 
 **Application Data Directory:**
 ```
-%USERPROFILE%\Documents\AzioWhisperFTP\
+%LOCALAPPDATA%\AzioWhisperFTP\
 ```
 
 **Database Location:**
 ```
-%USERPROFILE%\Documents\AzioWhisperFTP\Data\DatabaseAzioWhisperFTP.db
+%LOCALAPPDATA%\AzioWhisperFTP\Data\DatabaseAzioWhisperFTP.db
 ```
-- Stores connection history, settings, and cached network scan data
-- SQLite database format
+- Stores saved connections (passwords are encrypted with Windows DPAPI for your user account) and trusted server certificates
+- SQLite database format, updated automatically with migrations
 - Automatically created on first run
+
+**Settings:** `%LOCALAPPDATA%\AzioWhisperFTP\Data\settings.json` (language and background)
 
 **Log Files Location:**
 ```
-%USERPROFILE%\Documents\AzioWhisperFTP\Logs\aziowhisperFTP_YYYYMMDD.log
+%LOCALAPPDATA%\AzioWhisperFTP\Logs\aziowhisperFTP_YYYYMMDD.log
 ```
 - Daily log files with timestamp (e.g., `aziowhisperFTP_20251201.log`)
 - Contains detailed operation logs, errors, and debug information
-- Automatically rotated daily
+- A new file is started every day
 - Safe to delete old log files to free up space
+- **Settings → Open log folder** opens the data folder in Explorer
+
+**Microsoft Store (MSIX) version:** Windows stores the data of packaged apps in the package's private folder,
+`%LOCALAPPDATA%\Packages\<package family name>\LocalCache\Local\AzioWhisperFTP\`, and removes it when the app is
+uninstalled. Use **Open log folder** to get there.
+
+**Upgrading from version 1.4 or earlier:** older versions stored everything in `%USERPROFILE%\Documents\AzioWhisperFTP\`.
+On the first start the database and settings are copied to the new folder automatically. The old folder is left untouched;
+you can delete it once you have checked that your saved connections are there.
 
 
 ![Image 2](Screenshots/Screen2.png)

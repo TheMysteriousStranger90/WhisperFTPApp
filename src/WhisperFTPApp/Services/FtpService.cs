@@ -86,6 +86,13 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
                     StaticFileLogger.LogInformation("Connection cancelled by user");
                     throw;
                 }
+                catch (Exception ex) when (cancellationToken.IsCancellationRequested)
+                {
+                    // FluentFTP may surface a cancelled socket read as IOException; report it as a cancellation,
+                    // not as "could not connect".
+                    StaticFileLogger.LogInformation("Connection cancelled by user");
+                    throw new OperationCanceledException("Connection cancelled by user", ex, cancellationToken);
+                }
                 catch (Exception ex) when (validator.RejectedCertificate is { } rejected)
                 {
                     // Not retried: the same certificate would be rejected again. The caller asks the user.

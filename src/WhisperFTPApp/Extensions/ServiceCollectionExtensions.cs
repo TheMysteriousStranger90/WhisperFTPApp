@@ -33,6 +33,8 @@ internal static class ServiceCollectionExtensions
         });
 
         collection.AddSingleton(TimeProvider.System);
+        collection.AddSingleton(serviceProvider => new LegacyDataMigrator(
+            PathManagerService.LegacyDocumentsDirectory, serviceProvider.GetRequiredService<IPathManager>()));
         collection.AddSingleton<DatabaseInitializer>();
         collection.AddSingleton<ICertificateTrustStore, CertificateTrustStore>();
 

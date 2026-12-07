@@ -14,7 +14,8 @@ internal static class StaticFileLogger
 
     public static bool IsEnabled { get; set; } = true;
 
-    public static string LogFolderPath => _pathManager.Value.AppDataDirectory;
+    // As Explorer sees it, so "Open log folder" also works in the MSIX package.
+    public static string LogFolderPath => _pathManager.Value.ShellAppDataDirectory;
 
     static StaticFileLogger()
     {

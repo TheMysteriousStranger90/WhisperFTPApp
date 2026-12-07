@@ -92,9 +92,27 @@ internal sealed partial class App : Application
         }
     }
 
+    // Versions up to 1.4 kept their data in Documents; bring it over before the database is opened.
+    private void CopyLegacyData()
+    {
+        if (_serviceProvider == null) return;
+
+        try
+        {
+            _serviceProvider.GetRequiredService<LegacyDataMigrator>().CopyLegacyDataIfNeeded();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Start with a fresh data folder; the old files stay untouched in Documents.
+            StaticFileLogger.LogException(ex, "Could not copy data from the old Documents folder");
+        }
+    }
+
     private void InitializeDatabase()
     {
         if (_serviceProvider == null) return;
+
+        CopyLegacyData();
 
         try
         {
