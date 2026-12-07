@@ -217,4 +217,7 @@
     <data name="WifiUnavailable" xml:space="preserve">
     <value>Wi-Fi недоступен на этом компьютере: нет беспроводного адаптера или не запущена служба автонастройки WLAN. Для сканирования сети нужен Wi-Fi.</value>
 </data>
+    <data name="SavedPasswordUnavailable" xml:space="preserve">
+    <value>Сохранённый пароль для этого подключения не удаётся прочитать на этом компьютере. Введите пароль и подключитесь снова.</value>
+</data>
 </root>

@@ -68,7 +68,7 @@ public sealed class SettingsServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SaveConnectionsAsync_StoresPasswordsEncrypted()
+    public async Task SaveConnectionsAsync_StoresPasswordsEncryptedWithASingleLayer()
     {
         // Arrange
         FtpConnectionEntity[] connections = [CreateConnection("Home NAS", "ftp://192.168.1.10", "admin", "nas-secret")];
@@ -77,10 +77,53 @@ public sealed class SettingsServiceTests : IAsyncLifetime
         await _service.SaveConnectionsAsync(connections, CancellationToken);
 
         // Assert
-        await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);
-        var stored = await context.FtpConnections.AsNoTracking().SingleAsync(CancellationToken);
-        Assert.NotEqual("nas-secret", stored.Password);
-        Assert.Equal("nas-secret", _encryption.Decrypt(stored.Password));
+        var stored = await ReadStoredPasswordAsync();
+        Assert.NotEqual("nas-secret", stored);
+        Assert.True(_encryption.TryDecrypt(stored, out var decrypted));
+        Assert.Equal("nas-secret", decrypted);
+    }
+
+    [Fact]
+    public async Task LoadConnectionsAsync_WithPasswordEncryptedTwiceByOlderVersions_ReturnsPlainPassword()
+    {
+        // Arrange: versions up to 1.4 encrypted in the view model and again in the settings service
+        await InsertStoredConnectionAsync(_encryption.Encrypt(_encryption.Encrypt("nas-secret")));
+
+        // Act
+        var loaded = await _service.LoadConnectionsAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal("nas-secret", Assert.Single(loaded).Password);
+    }
+
+    [Fact]
+    public async Task SaveConnectionsAsync_AfterLoadingDoubleEncryptedPassword_RewritesItWithASingleLayer()
+    {
+        // Arrange
+        await InsertStoredConnectionAsync(_encryption.Encrypt(_encryption.Encrypt("nas-secret")));
+        var loaded = await _service.LoadConnectionsAsync(CancellationToken);
+
+        // Act
+        await _service.SaveConnectionsAsync(loaded, CancellationToken);
+
+        // Assert
+        Assert.True(_encryption.TryDecrypt(await ReadStoredPasswordAsync(), out var decrypted));
+        Assert.Equal("nas-secret", decrypted);
+    }
+
+    [Fact]
+    public async Task LoadConnectionsAsync_WithPasswordThatCannotBeDecrypted_ReturnsConnectionWithEmptyPassword()
+    {
+        // Arrange: a DPAPI blob from another Windows user or computer looks like random base64 here
+        await InsertStoredConnectionAsync(Convert.ToBase64String(new byte[64]));
+
+        // Act
+        var loaded = await _service.LoadConnectionsAsync(CancellationToken);
+
+        // Assert: the old code returned the base64 text itself as the password
+        var connection = Assert.Single(loaded);
+        Assert.Equal("ftp://192.168.1.10", connection.Address);
+        Assert.Empty(connection.Password);
     }
 
     [Fact]
@@ -179,6 +222,20 @@ public sealed class SettingsServiceTests : IAsyncLifetime
 
         // Assert
         Assert.Equal("ru-RU", await _service.LoadLanguageSettingAsync(CancellationToken));
+    }
+
+    private async Task InsertStoredConnectionAsync(string storedPassword)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);
+        context.FtpConnections.Add(CreateConnection("Home NAS", "ftp://192.168.1.10", "admin", storedPassword));
+        await context.SaveChangesAsync(CancellationToken);
+    }
+
+    private async Task<string> ReadStoredPasswordAsync()
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);
+        var stored = await context.FtpConnections.AsNoTracking().SingleAsync(CancellationToken);
+        return stored.Password;
     }
 
     private static FtpConnectionEntity CreateConnection(string name, string address, string username, string password) =>

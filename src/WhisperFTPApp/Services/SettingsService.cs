@@ -87,16 +87,33 @@ internal sealed class SettingsService : ISettingsService, IDisposable
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        var entities = await context.FtpConnections.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var entities = await context.FtpConnections.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
 
         return entities.Select(e => new FtpConnectionEntity
         {
             Name = e.Name,
             Address = e.Address,
             Username = e.Username,
-            Password = _encryption.Decrypt(e.Password),
+            Password = ReadStoredPassword(e),
             LastUsed = e.LastUsed
         }).ToList();
+    }
+
+    // Returns the plain password, or an empty string when it cannot be decrypted here (the user re-enters it).
+    private string ReadStoredPassword(FtpConnectionEntity entity)
+    {
+        if (!_encryption.TryDecrypt(entity.Password, out var password))
+        {
+            StaticFileLogger.LogWarning(
+                $"Saved password for {entity.Address} cannot be decrypted for this Windows user; it must be entered again");
+            return string.Empty;
+        }
+
+        // Versions up to 1.4 encrypted the password twice (view model and settings service).
+        // Unwrap the inner layer; the next save stores it with a single layer.
+        return _encryption.TryDecrypt(password, out var innerPassword) && innerPassword.Length > 0
+            ? innerPassword
+            : password;
     }
 
     public async Task DeleteConnectionAsync(FtpConnectionEntity connection,

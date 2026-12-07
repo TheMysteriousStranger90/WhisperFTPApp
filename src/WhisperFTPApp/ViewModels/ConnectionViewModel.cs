@@ -7,6 +7,7 @@ using WhisperFTPApp.Constants;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
+using WhisperFTPApp.Services;
 using WhisperFTPApp.Services.Interfaces;
 using WhisperFTPApp.Validation;
 
@@ -16,7 +17,6 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 {
     private readonly IFtpService _ftpService;
     private readonly ISettingsService _settingsService;
-    private readonly ICredentialEncryption _credentialEncryption;
 
     private string _ftpAddress = string.Empty;
     private string _username = string.Empty;
@@ -34,14 +34,13 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     private readonly ObservableCollection<FtpConnectionEntity> _recentConnections = new();
     private bool _allowInvalidCertificates;
 
+    // Passwords stay plain in memory; ISettingsService encrypts them when they are persisted.
     public ConnectionViewModel(
         IFtpService ftpService,
-        ISettingsService settingsService,
-        ICredentialEncryption credentialEncryption)
+        ISettingsService settingsService)
     {
         _ftpService = ftpService;
         _settingsService = settingsService;
-        _credentialEncryption = credentialEncryption;
 
         ConnectCommand = ReactiveCommand.CreateFromTask(
             ConnectAsync,
@@ -271,7 +270,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
                 Name = FtpAddress,
                 Address = FtpAddress,
                 Username = Username,
-                Password = _credentialEncryption.Encrypt(Password),
+                Password = Password,
                 LastUsed = DateTime.UtcNow
             };
 
@@ -308,7 +307,16 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 
             FtpAddress = connection.Address;
             Username = connection.Username;
-            Password = _credentialEncryption.Decrypt(connection.Password);
+            Password = connection.Password;
+
+            if (string.IsNullOrEmpty(connection.Password))
+            {
+                // The saved password could not be decrypted (another Windows user or computer): ask for it.
+                StatusChanged?.Invoke(this,
+                    new StatusChangedEventArgs(LocalizationService.Instance.GetString("SavedPasswordUnavailable")));
+                return;
+            }
+
             await ConnectAsync(cancellationToken).ConfigureAwait(true);
         }
         catch (Exception ex)

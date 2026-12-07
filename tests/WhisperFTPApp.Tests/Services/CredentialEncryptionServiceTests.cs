@@ -9,16 +9,17 @@ public sealed class CredentialEncryptionServiceTests
     [Theory]
     [InlineData("s3cr3t")]
     [InlineData("пароль с пробелами 🔑")]
-    public void Decrypt_OfEncryptedText_ReturnsOriginalText(string plainText)
+    public void TryDecrypt_OfEncryptedText_ReturnsOriginalText(string plainText)
     {
         // Arrange
         var encrypted = _encryption.Encrypt(plainText);
 
         // Act
-        var decrypted = _encryption.Decrypt(encrypted);
+        var decrypted = _encryption.TryDecrypt(encrypted, out var result);
 
         // Assert
-        Assert.Equal(plainText, decrypted);
+        Assert.True(decrypted);
+        Assert.Equal(plainText, result);
     }
 
     [Fact]
@@ -46,14 +47,38 @@ public sealed class CredentialEncryptionServiceTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public void EncryptAndDecrypt_WithEmptyInput_ReturnEmptyString(string? input)
+    public void Encrypt_WithEmptyInput_ReturnsEmptyString(string? input)
     {
         // Act
         var encrypted = _encryption.Encrypt(input!);
-        var decrypted = _encryption.Decrypt(input!);
 
         // Assert
         Assert.Empty(encrypted);
-        Assert.Empty(decrypted);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void TryDecrypt_WithEmptyInput_SucceedsWithEmptyText(string? input)
+    {
+        // Act
+        var decrypted = _encryption.TryDecrypt(input!, out var result);
+
+        // Assert
+        Assert.True(decrypted);
+        Assert.Empty(result);
+    }
+
+    [Theory]
+    [InlineData("not base64 at all!")]
+    [InlineData("c2VjcmV0")] // valid base64 ("secret"), but not a DPAPI blob
+    public void TryDecrypt_WithValueThatIsNotADpapiBlob_FailsWithoutReturningTheInput(string storedValue)
+    {
+        // Act
+        var decrypted = _encryption.TryDecrypt(storedValue, out var result);
+
+        // Assert: the old Decrypt returned the stored value as the "password"
+        Assert.False(decrypted);
+        Assert.Empty(result);
     }
 }
