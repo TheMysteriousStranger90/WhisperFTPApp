@@ -6,20 +6,11 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFramework>net9.0</TargetFramework>
-        <Nullable>enable</Nullable>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <AnalysisLevel>latest</AnalysisLevel>
-        <AnalysisMode>All</AnalysisMode>
-        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-        <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
-        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 
         <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
         <ApplicationIcon>./Assets/icon.ico</ApplicationIcon>
-
-        <NeutralLanguage>en</NeutralLanguage>
 
         <!-- Assembly Naming -->
         <AssemblyName>AzioWhisperFTP</AssemblyName>
@@ -30,18 +21,8 @@
         <FileVersion>1.4.0.0</FileVersion>
         <InformationalVersion>1.4.0</InformationalVersion>
 
-        <!-- Product Info -->
-        <Authors>Bohdan Harabadzhyu</Authors>
-        <Company>Bohdan Harabadzhyu</Company>
-        <Product>AzioWhisper FTP</Product>
+        <!-- Product Info (Authors, Company, Product, Copyright, Repository: see Directory.Build.props) -->
         <Description>AzioWhisper FTP is designed for seamless file management and transfer operations.</Description>
-        <Copyright>Copyright © 2024 Bohdan Harabadzhyu</Copyright>
-
-        <!-- Repository Info -->
-        <RepositoryUrl>https://github.com/TheMysteriousStranger90/WhisperFTPApp</RepositoryUrl>
-        <RepositoryType>git</RepositoryType>
-        <PackageProjectUrl>https://github.com/TheMysteriousStranger90/WhisperFTPApp</PackageProjectUrl>
-        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
 
         <!-- Publishing Settings -->
@@ -67,15 +48,6 @@
         <DebugType>embedded</DebugType>
         <DebugSymbols>true</DebugSymbols>
 
-        <!-- Package Management -->
-        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-
-        <!-- Warning Configuration -->
-        <WarningsNotAsErrors>CA1031;CA1812;CA2007;CA1515</WarningsNotAsErrors>
-
-        <!-- Language Features -->
-        <LangVersion>latest</LangVersion>
-        <Features>strict</Features>
     </PropertyGroup>
 
     <!-- Release Configuration -->
@@ -171,6 +143,7 @@
     </ItemGroup>
 
     <PropertyGroup>
-        <NoWarn>$(NoWarn);NU1701;CA539</NoWarn>
+        <!-- NU1701: managedwifi ships only a net20 assembly; it loads fine through the .NET Framework compatibility shim. -->
+        <NoWarn>$(NoWarn);NU1701</NoWarn>
     </PropertyGroup>
 </Project>

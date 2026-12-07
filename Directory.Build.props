@@ -1,0 +1,31 @@
+<Project>
+    <!-- Common settings for every project in the repository (app and tests). -->
+    <PropertyGroup>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <LangVersion>latest</LangVersion>
+        <Features>strict</Features>
+
+        <!-- Code analysis. AnalysisLevel is pinned so that a newer SDK does not bring new rules unannounced. -->
+        <AnalysisLevel>10.0</AnalysisLevel>
+        <AnalysisMode>All</AnalysisMode>
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+        <!-- Reported as suggestions in .editorconfig; never fail the build. -->
+        <WarningsNotAsErrors>$(WarningsNotAsErrors);CA1031;CA1812;CA2007;CA1515</WarningsNotAsErrors>
+
+        <!-- Product info -->
+        <Authors>Bohdan Harabadzhyu</Authors>
+        <Company>Bohdan Harabadzhyu</Company>
+        <Product>AzioWhisper FTP</Product>
+        <Copyright>Copyright © 2024 Bohdan Harabadzhyu</Copyright>
+        <NeutralLanguage>en</NeutralLanguage>
+
+        <!-- Repository info -->
+        <RepositoryUrl>https://github.com/TheMysteriousStranger90/WhisperFTPApp</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
+        <PackageProjectUrl>https://github.com/TheMysteriousStranger90/WhisperFTPApp</PackageProjectUrl>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    </PropertyGroup>
+</Project>
