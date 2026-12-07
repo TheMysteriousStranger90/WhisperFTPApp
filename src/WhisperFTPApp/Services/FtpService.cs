@@ -528,13 +528,16 @@ internal sealed class FtpService : IFtpService, IDisposable
                     ftpProgress = new Progress<FtpProgress>(p => progress.Report(p.Progress));
                 }
 
-                var result = await client.DownloadFile(
+                // Download into "<localPath>.part" and replace localPath only on success.
+                var result = await PartialFileDownload.RunAsync(
                     localPath,
-                    remotePath,
-                    FtpLocalExists.Overwrite,
-                    FtpVerify.None,
-                    ftpProgress,
-                    cancellationToken).ConfigureAwait(false);
+                    partialPath => client.DownloadFile(
+                        partialPath,
+                        remotePath,
+                        FtpLocalExists.Overwrite,
+                        FtpVerify.None,
+                        ftpProgress,
+                        cancellationToken)).ConfigureAwait(false);
 
                 if (result == FtpStatus.Success)
                 {
@@ -548,12 +551,10 @@ internal sealed class FtpService : IFtpService, IDisposable
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                CleanupIncompleteFile(localPath);
                 throw;
             }
             catch (FtpCommandException ex) when (ex.CompletionCode == "550")
             {
-                CleanupIncompleteFile(localPath);
                 StaticFileLogger.LogError($"Download access denied or file not found {remotePath}: {ex.Message}");
                 throw;
             }
@@ -562,14 +563,12 @@ internal sealed class FtpService : IFtpService, IDisposable
                 lastException = ex;
                 StaticFileLogger.LogWarning(
                     $"Download file busy (attempt {attempt}/{maxRetries}) for {remotePath}: {ex.Message}");
-                CleanupIncompleteFile(localPath);
             }
             catch (FtpMissingSocketException ex)
             {
                 lastException = ex;
                 StaticFileLogger.LogError(
                     $"Download connection lost (attempt {attempt}/{maxRetries}) for {remotePath}: {ex.Message}");
-                CleanupIncompleteFile(localPath);
                 ResetClient();
             }
             catch (FtpCommandException ex)
@@ -577,14 +576,12 @@ internal sealed class FtpService : IFtpService, IDisposable
                 lastException = ex;
                 StaticFileLogger.LogError(
                     $"Download FTP error (attempt {attempt}/{maxRetries}) for {remotePath}: {ex.CompletionCode} - {ex.Message}");
-                CleanupIncompleteFile(localPath);
             }
             catch (Exception ex)
             {
                 lastException = ex;
                 StaticFileLogger.LogError(
                     $"Download attempt {attempt}/{maxRetries} failed for {remotePath}: {ex.Message}");
-                CleanupIncompleteFile(localPath);
             }
 
             if (attempt < maxRetries)
@@ -596,7 +593,6 @@ internal sealed class FtpService : IFtpService, IDisposable
             }
         }
 
-        CleanupIncompleteFile(localPath);
         throw new IOException(
             $"Download failed after {maxRetries} attempts for {remotePath}: " +
             $"{lastException?.Message ?? "Unknown error"}", lastException);
@@ -682,23 +678,20 @@ internal sealed class FtpService : IFtpService, IDisposable
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(remotePath);
 
+        // Only "550" means "no such file". Any other failure (connection lost, cancelled, unexpected reply)
+        // propagates: reporting "does not exist" would let the caller overwrite a file it never checked.
         try
         {
             var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
             return await client.FileExists(remotePath, cancellationToken).ConfigureAwait(false);
         }
-        catch (FtpCommandException ex)
-        {
-            StaticFileLogger.LogWarning($"FTP error checking file existence {remotePath}: {ex.CompletionCode}");
-            return false;
-        }
-        catch
+        catch (FtpCommandException ex) when (ex.CompletionCode == "550")
         {
             return false;
         }
     }
 
-    public async Task<long> GetFileSizeAsync(
+    public async Task<long?> GetFileSizeAsync(
         FtpConfiguration configuration,
         string remotePath,
         CancellationToken cancellationToken = default)
@@ -706,25 +699,22 @@ internal sealed class FtpService : IFtpService, IDisposable
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(remotePath);
 
+        // null = the server cannot tell (file missing, SIZE not supported); connection errors propagate.
         try
         {
             var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
-            return await client.GetFileSize(remotePath, -1, cancellationToken).ConfigureAwait(false);
+            var size = await client.GetFileSize(remotePath, -1, cancellationToken).ConfigureAwait(false);
+            return size >= 0 ? size : null;
         }
         catch (FtpCommandException ex)
         {
-            StaticFileLogger.LogError(
-                $"FTP error getting file size for {remotePath}: {ex.CompletionCode} - {ex.Message}");
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Failed to get file size for {remotePath}: {ex.Message}");
-            return 0;
+            StaticFileLogger.LogWarning(
+                $"Server did not report the size of {remotePath}: {ex.CompletionCode} - {ex.Message}");
+            return null;
         }
     }
 
-    public async Task<DateTime> GetFileModifiedTimeAsync(
+    public async Task<DateTime?> GetFileModifiedTimeAsync(
         FtpConfiguration configuration,
         string remotePath,
         CancellationToken cancellationToken = default)
@@ -732,21 +722,18 @@ internal sealed class FtpService : IFtpService, IDisposable
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(remotePath);
 
+        // null = the server cannot tell (file missing, MDTM not supported); connection errors propagate.
         try
         {
             var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
-            return await client.GetModifiedTime(remotePath, cancellationToken).ConfigureAwait(false);
+            var modified = await client.GetModifiedTime(remotePath, cancellationToken).ConfigureAwait(false);
+            return modified == DateTime.MinValue ? null : modified;
         }
         catch (FtpCommandException ex)
         {
-            StaticFileLogger.LogError(
-                $"FTP error getting modified time for {remotePath}: {ex.CompletionCode} - {ex.Message}");
-            return DateTime.MinValue;
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Failed to get modified time for {remotePath}: {ex.Message}");
-            return DateTime.MinValue;
+            StaticFileLogger.LogWarning(
+                $"Server did not report the modified time of {remotePath}: {ex.CompletionCode} - {ex.Message}");
+            return null;
         }
     }
 
@@ -979,22 +966,6 @@ internal sealed class FtpService : IFtpService, IDisposable
         }
 
         _client = null;
-    }
-
-    private static void CleanupIncompleteFile(string localPath)
-    {
-        if (File.Exists(localPath))
-        {
-            try
-            {
-                File.Delete(localPath);
-                StaticFileLogger.LogInformation($"Deleted incomplete file: {localPath}");
-            }
-            catch (Exception deleteEx)
-            {
-                StaticFileLogger.LogError($"Failed to delete incomplete file: {deleteEx.Message}");
-            }
-        }
     }
 
     public void Dispose()

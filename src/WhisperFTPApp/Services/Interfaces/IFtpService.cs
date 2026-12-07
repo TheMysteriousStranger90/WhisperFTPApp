@@ -39,13 +39,16 @@ public interface IFtpService
     Task RenameAsync(FtpConfiguration configuration, string currentName, string newName,
         CancellationToken cancellationToken = default);
 
+    /// <summary>False only when the server answers "550"; any other failure throws.</summary>
     Task<bool> FileExistsAsync(FtpConfiguration configuration, string remotePath,
         CancellationToken cancellationToken = default);
 
-    Task<long> GetFileSizeAsync(FtpConfiguration configuration, string remotePath,
+    /// <summary>The size in bytes, or null when the server cannot report it.</summary>
+    Task<long?> GetFileSizeAsync(FtpConfiguration configuration, string remotePath,
         CancellationToken cancellationToken = default);
 
-    Task<DateTime> GetFileModifiedTimeAsync(FtpConfiguration configuration, string remotePath,
+    /// <summary>The modification time, or null when the server cannot report it.</summary>
+    Task<DateTime?> GetFileModifiedTimeAsync(FtpConfiguration configuration, string remotePath,
         CancellationToken cancellationToken = default);
 
     Task<FileSystemItem> GetFileDetailsAsync(FtpConfiguration configuration, string remotePath,

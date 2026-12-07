@@ -81,8 +81,10 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
                         var existingModified = await _ftpService.GetFileModifiedTimeAsync(
                             configuration, remotePath, cancellationToken).ConfigureAwait(true);
 
+                        var sizeText = existingSize is { } size ? $"{size} bytes" : "unknown";
+                        var modifiedText = existingModified is { } modified ? $"{modified:g}" : "unknown";
                         StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                            $"File {item.Name} already exists (Size: {existingSize} bytes, Modified: {existingModified:g}). Skipping..."));
+                            $"File {item.Name} already exists (Size: {sizeText}, Modified: {modifiedText}). Skipping..."));
                         result.SkippedCount++;
                         await Task.Delay(1000, cancellationToken).ConfigureAwait(true);
                         continue;
