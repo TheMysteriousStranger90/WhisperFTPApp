@@ -14,7 +14,7 @@ namespace WhisperFTPApp.Services;
 internal sealed class LocalizationService
 {
     private static volatile LocalizationService? _instance;
-    private static readonly object _instanceLock = new();
+    private static readonly Lock _instanceLock = new();
 
     public static LocalizationService Instance
     {

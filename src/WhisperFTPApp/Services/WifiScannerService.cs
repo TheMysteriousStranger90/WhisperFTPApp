@@ -1,8 +1,10 @@
 ﻿using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using NativeWifi;
+using WhisperFTPApp.Constants;
 using WhisperFTPApp.Enums;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Logger;
@@ -448,13 +450,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
 
             try
             {
-                string? banner;
-#if NET6_0_OR_GREATER
-                banner = await reader.ReadLineAsync(bannerCts.Token).ConfigureAwait(false);
-#else
-                var readTask = reader.ReadLineAsync();
-                banner = await readTask.ConfigureAwait(false);
-#endif
+                var banner = await reader.ReadLineAsync(bannerCts.Token).ConfigureAwait(false);
                 return (true, banner);
             }
             catch (OperationCanceledException)
@@ -472,7 +468,9 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
         }
     }
 
-    #pragma warning disable SYSLIB0014
+#pragma warning disable SYSLIB0014
+    [SuppressMessage("Security", "S2068:Credentials should not be hard-coded",
+        Justification = "RFC 1635 anonymous FTP login: the e-mail placeholder is a public convention, not a secret.")]
     private static async Task<bool> CheckAnonymousAccessAsync(string ipAddress, CancellationToken token)
     {
         try
@@ -482,7 +480,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
             var uri = new Uri($"ftp://{ipAddress}");
             var request = (FtpWebRequest)WebRequest.Create(uri);
             request.Method = WebRequestMethods.Ftp.ListDirectory;
-            request.Credentials = new NetworkCredential("anonymous", "anonymous@example.com");
+            request.Credentials = new NetworkCredential(AppConstants.AnonymousFtpUser, AppConstants.AnonymousFtpEmail);
             request.Timeout = 2000;
 
             using var response = (FtpWebResponse)await request.GetResponseAsync().ConfigureAwait(false);
@@ -494,9 +492,9 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
             return false;
         }
     }
-    #pragma warning restore SYSLIB0014
+#pragma warning restore SYSLIB0014
 
-    #pragma warning disable SYSLIB0014
+#pragma warning disable SYSLIB0014
     private static async Task<bool> CheckFtpSslSupportAsync(string ipAddress, CancellationToken token)
     {
         try
@@ -517,7 +515,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
             return false;
         }
     }
-    #pragma warning restore SYSLIB0014
+#pragma warning restore SYSLIB0014
 
     private static string DetermineServerType(string? banner)
     {
@@ -626,7 +624,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
         };
     }
 
-    public async Task<bool> ConnectToNetworkAsync(string ssid)
+    public async Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(ssid);
@@ -651,7 +649,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
                     var bssType = Wlan.Dot11BssType.Infrastructure;
 
                     wlanIface.Connect(connectionMode, bssType, profileName);
-                    await Task.Delay(3000).ConfigureAwait(false);
+                    await Task.Delay(3000, cancellationToken).ConfigureAwait(false);
 
                     var connected = wlanIface.InterfaceState == Wlan.WlanInterfaceState.Connected &&
                                     NetworkUtils.GetStringForSSID(

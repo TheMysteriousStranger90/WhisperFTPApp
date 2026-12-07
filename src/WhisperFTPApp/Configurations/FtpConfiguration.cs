@@ -80,8 +80,8 @@ public sealed class FtpConfiguration
         return new FtpConfiguration
         {
             FtpAddress = ftpAddress,
-            Username = "anonymous",
-            Password = "anonymous@example.com",
+            Username = AppConstants.AnonymousFtpUser,
+            Password = AppConstants.AnonymousFtpEmail,
             Port = port,
             EnableSsl = false,
             UsePassive = true,

@@ -8,24 +8,28 @@
     <PackageVersion Include="Avalonia" Version="11.3.23" />
     <PackageVersion Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageVersion Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
-    <PackageVersion Include="Avalonia.ReactiveUI" Version="11.3.8" />
+    <!-- ReactiveUI.Avalonia replaces the deprecated Avalonia.ReactiveUI; 11.3.x targets Avalonia 11 -->
+    <PackageVersion Include="ReactiveUI.Avalonia" Version="11.3.8" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.3.23" />
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="11.3.23" />
     <PackageVersion Include="Avalonia.Diagnostics" Version="11.3.23" />
-    <PackageVersion Include="Avalonia.Xaml.Interactions" Version="11.3.0.6" />
-    <PackageVersion Include="FluentFTP" Version="53.0.2" />
+    <!-- Xaml.Behaviors.Interactions replaces Avalonia.Xaml.Interactions (renamed upstream); the Xaml.Behaviors.Avalonia meta-package is not needed -->
+    <PackageVersion Include="Xaml.Behaviors.Interactions" Version="11.3.9.6" />
+    <PackageVersion Include="FluentFTP" Version="55.1.0" />
     <!-- Entity Framework Core -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <!-- Dependency Injection -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
-    <!-- Reactive Extensions - MUST match Avalonia.ReactiveUI 11.3.8 requirements -->
-    <PackageVersion Include="ReactiveUI" Version="20.1.63" />
-    <PackageVersion Include="Splat" Version="15.2.22" />
+    <!-- Logging: LogLevel is used by StaticFileLogger -->
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
+    <!-- Reactive Extensions - MUST match ReactiveUI.Avalonia 11.3.8 requirements (ReactiveUI 22.2.1, Splat 17.1.1) -->
+    <PackageVersion Include="ReactiveUI" Version="22.2.1" />
+    <PackageVersion Include="Splat" Version="17.1.1" />
     <!-- Networking -->
     <PackageVersion Include="managedwifi" Version="1.1.0" />
     <!-- Code Analysis -->
-    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.3.0.106239" />
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
   </ItemGroup>
 </Project>

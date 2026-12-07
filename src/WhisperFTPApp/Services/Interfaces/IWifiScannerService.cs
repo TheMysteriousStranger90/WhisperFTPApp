@@ -10,7 +10,7 @@ public interface IWifiScannerService
     event EventHandler<FtpServerFoundEventArgs>? FtpServerFound;
 
     Task<List<WifiNetwork>> ScanNetworksAsync(CancellationToken token);
-    Task<bool> ConnectToNetworkAsync(string ssid);
+    Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default);
     void StopScan();
     void ClearScanCache();
 }
