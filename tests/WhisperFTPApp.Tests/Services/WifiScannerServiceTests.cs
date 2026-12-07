@@ -1,0 +1,64 @@
+﻿using System.ComponentModel;
+using NativeWifi;
+using WhisperFTPApp.Services;
+
+namespace WhisperFTPApp.Tests.Services;
+
+public sealed class WifiScannerServiceTests
+{
+    // ERROR_SERVICE_NOT_ACTIVE: what WlanOpenHandle returns when the WLAN AutoConfig service is stopped.
+    private const int ErrorServiceNotActive = 1062;
+
+    public static TheoryData<Exception> WlanUnavailableErrors =>
+    [
+        new Win32Exception(ErrorServiceNotActive),
+        new DllNotFoundException("Unable to load DLL 'wlanapi.dll'"),
+    ];
+
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void Constructor_DoesNotTouchTheWlanApi()
+    {
+        // Arrange
+        var factoryCalls = 0;
+
+        // Act
+        using var service = new WifiScannerService(() =>
+        {
+            factoryCalls++;
+            throw new Win32Exception(ErrorServiceNotActive);
+        });
+
+        // Assert
+        Assert.Equal(0, factoryCalls);
+    }
+
+    [Theory]
+    [MemberData(nameof(WlanUnavailableErrors))]
+    public async Task ScanNetworksAsync_WhenWlanIsUnavailable_ThrowsWifiUnavailableException(Exception wlanError)
+    {
+        // Arrange
+        using var service = new WifiScannerService(() => throw wlanError);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<WifiUnavailableException>(
+            () => service.ScanNetworksAsync(CancellationToken));
+
+        // Assert
+        Assert.Same(wlanError, exception.InnerException);
+    }
+
+    [Fact]
+    public async Task ConnectToNetworkAsync_WhenWlanIsUnavailable_ReturnsFalse()
+    {
+        // Arrange
+        using var service = new WifiScannerService(static WlanClient () => throw new Win32Exception(ErrorServiceNotActive));
+
+        // Act
+        var connected = await service.ConnectToNetworkAsync("HomeNet", CancellationToken);
+
+        // Assert
+        Assert.False(connected);
+    }
+}

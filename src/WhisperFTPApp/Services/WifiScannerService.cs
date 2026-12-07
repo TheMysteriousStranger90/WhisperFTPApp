@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -16,7 +17,8 @@ namespace WhisperFTPApp.Services;
 
 internal sealed class WifiScannerService : IWifiScannerService, IDisposable
 {
-    private readonly WlanClient _client;
+    private readonly Func<WlanClient> _clientFactory;
+    private WlanClient? _client;
     private CancellationTokenSource? _scanCancellationSource;
     private bool _disposed;
     private readonly SemaphoreSlim _ftpScanSemaphore = new(10);
@@ -32,15 +34,25 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
     public event EventHandler<NetworkConnectedEventArgs>? NetworkConnected;
     public event EventHandler<FtpServerFoundEventArgs>? FtpServerFound;
 
+    // The WLAN API is not touched here: on PCs without Wi-Fi `new WlanClient()` throws, and this service is
+    // created at startup together with the main window. The client is created on first use instead.
     public WifiScannerService()
+        : this(static () => new WlanClient())
     {
-        _client = new WlanClient();
-        RememberCurrentNetwork();
+    }
+
+    // Lets tests simulate a machine without Wi-Fi.
+    internal WifiScannerService(Func<WlanClient> clientFactory)
+    {
+        _clientFactory = clientFactory;
     }
 
     public async Task<List<WifiNetwork>> ScanNetworksAsync(CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var client = GetClient();
+        RememberCurrentNetwork(client);
 
         var networks = new List<WifiNetwork>();
         _scanCancellationSource?.Dispose();
@@ -57,7 +69,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
         {
             while (!_scanCancellationSource.Token.IsCancellationRequested)
             {
-                foreach (WlanClient.WlanInterface wlanIface in _client.Interfaces)
+                foreach (WlanClient.WlanInterface wlanIface in client.Interfaces)
                 {
                     if (_scanCancellationSource.Token.IsCancellationRequested) break;
 
@@ -536,11 +548,31 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
         return "Generic FTP Server";
     }
 
-    private void RememberCurrentNetwork()
+    private WlanClient GetClient()
+    {
+        if (_client is not null)
+        {
+            return _client;
+        }
+
+        try
+        {
+            _client = _clientFactory();
+            return _client;
+        }
+        catch (Exception ex) when (ex is Win32Exception or DllNotFoundException or EntryPointNotFoundException)
+        {
+            StaticFileLogger.LogWarning($"Wi-Fi is not available: {ex.Message}");
+            throw new WifiUnavailableException("Wi-Fi is not available on this computer.", ex);
+        }
+    }
+
+    // Called at the start of every scan, so the SSID and IP follow network changes made after startup.
+    private void RememberCurrentNetwork(WlanClient client)
     {
         try
         {
-            foreach (WlanClient.WlanInterface wlanIface in _client.Interfaces)
+            foreach (WlanClient.WlanInterface wlanIface in client.Interfaces)
             {
                 if (wlanIface.InterfaceState == Wlan.WlanInterfaceState.Connected)
                 {
@@ -635,7 +667,8 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
 
         try
         {
-            foreach (WlanClient.WlanInterface wlanIface in _client.Interfaces)
+            var client = GetClient();
+            foreach (WlanClient.WlanInterface wlanIface in client.Interfaces)
             {
                 var networks = wlanIface.GetAvailableNetworkList(0);
                 var targetNetwork = networks.FirstOrDefault(n =>
@@ -658,7 +691,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
                     if (connected)
                     {
                         StaticFileLogger.LogInformation($"✓ Successfully connected to {ssid}");
-                        RememberCurrentNetwork();
+                        RememberCurrentNetwork(client);
                     }
 
                     return connected;

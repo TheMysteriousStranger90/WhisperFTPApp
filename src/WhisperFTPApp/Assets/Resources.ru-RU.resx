@@ -214,4 +214,7 @@
     <data name="TotalNetworksLabel" xml:space="preserve">
     <value>Всего сетей:</value>
 </data>
+    <data name="WifiUnavailable" xml:space="preserve">
+    <value>Wi-Fi недоступен на этом компьютере: нет беспроводного адаптера или не запущена служба автонастройки WLAN. Для сканирования сети нужен Wi-Fi.</value>
+</data>
 </root>

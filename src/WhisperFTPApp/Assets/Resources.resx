@@ -223,4 +223,7 @@ Networks with open FTP: {2}</value>
 <data name="TotalNetworksLabel" xml:space="preserve">
     <value>Total Networks:</value>
 </data>
+    <data name="WifiUnavailable" xml:space="preserve">
+    <value>Wi-Fi is not available on this computer: there is no wireless adapter or the WLAN AutoConfig service is not running. Network scanning needs Wi-Fi.</value>
+</data>
 </root>

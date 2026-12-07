@@ -154,16 +154,22 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
             _cts?.Dispose();
             _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-            await _wifiScanner.ScanNetworksAsync(_cts.Token).ConfigureAwait(false);
+            // No ConfigureAwait(false) in a view model: the continuations update bound properties on the UI thread.
+            await _wifiScanner.ScanNetworksAsync(_cts.Token);
 
             if (_cts is { Token.IsCancellationRequested: false })
             {
-                await UpdateFinalStatusAsync().ConfigureAwait(false);
+                await UpdateFinalStatusAsync();
             }
         }
         catch (OperationCanceledException)
         {
             StatusMessage = "Scan cancelled. Your connection remained stable.";
+        }
+        catch (WifiUnavailableException ex)
+        {
+            StatusMessage = LocalizationService.Instance.GetString("WifiUnavailable");
+            StaticFileLogger.LogWarning($"WiFi scan unavailable: {ex.InnerException?.Message ?? ex.Message}");
         }
         catch (Exception ex)
         {
