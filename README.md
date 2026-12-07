@@ -77,7 +77,7 @@ you can delete it once you have checked that your saved connections are there.
 ![Image 5](Screenshots/Screen5.png)
 ![Image 6](Screenshots/Screen6.png)
 
-## 🛠️ Technical Stack
+## Technical Stack
 
 | Component | Technology |
 |-----------|-----------|
@@ -97,7 +97,7 @@ Contributions are welcome. Please fork the repository and create a pull request 
 
 ## Author
 
-Bohdan Harabadzhyu
+Bohdan Harabadzhyu (Bogdan Garabagiu)
 
 ## License
 
@@ -112,7 +112,7 @@ Bohdan Harabadzhyu
 
 ## YouTube Review
 <details>
-<summary>📺 Watch Video Review</summary>
+<summary>Watch Video Review</summary>
 
 [![YouTube](http://i.ytimg.com/vi/uSTPpDcKVKc/hqdefault.jpg)](https://www.youtube.com/watch?v=uSTPpDcKVKc)
 </details>

@@ -20,9 +20,10 @@
         <RootNamespace>WhisperFTPApp</RootNamespace>
 
         <!-- Version Info -->
-        <AssemblyVersion>1.4.0.0</AssemblyVersion>
-        <FileVersion>1.4.0.0</FileVersion>
-        <InformationalVersion>1.4.0</InformationalVersion>
+        <Version>1.5.0</Version>
+        <AssemblyVersion>1.5.0.0</AssemblyVersion>
+        <FileVersion>1.5.0.0</FileVersion>
+        <InformationalVersion>1.5.0</InformationalVersion>
 
         <!-- Product Info (Authors, Company, Product, Copyright, Repository: see Directory.Build.props) -->
         <Description>AzioWhisper FTP is designed for seamless file management and transfer operations.</Description>
