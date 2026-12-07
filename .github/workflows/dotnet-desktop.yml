@@ -11,8 +11,8 @@ on:
 
 env:
     DOTNET_VERSION: '9.0.x'
-    SOLUTION_NAME: 'WhisperFTPApp.sln'
-    PROJECT_PATH: 'WhisperFTPApp/WhisperFTPApp.csproj'
+    SOLUTION_NAME: 'WhisperFTPApp.slnx'
+    PROJECT_PATH: 'src/WhisperFTPApp/WhisperFTPApp.csproj'
     ARTIFACT_NAME: 'AzioWhisperFTP'
     EXE_NAME: 'AzioWhisperFTP.exe'
 
@@ -117,7 +117,7 @@ jobs:
               uses: actions/upload-artifact@v4
               with:
                   name: Build-Artifacts-${{ matrix.configuration }}
-                  path: WhisperFTPApp/bin/${{ matrix.configuration }}
+                  path: src/WhisperFTPApp/bin/${{ matrix.configuration }}
                   retention-days: 7
 
     # ============================================
