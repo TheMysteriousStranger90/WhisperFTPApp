@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using WhisperFTPApp.Data;
 using WhisperFTPApp.Extensions;
@@ -103,10 +102,8 @@ internal sealed partial class App : Application
             var dbPath = pathManager.GetDatabasePath();
             StaticFileLogger.LogInformation($"Initializing database at: {dbPath}");
 
-            var contextFactory = _serviceProvider.GetRequiredService<IDbContextFactory<AppDbContext>>();
-
-            using var context = contextFactory.CreateDbContext();
-            context.Database.EnsureCreated();
+            // Applies EF Core migrations (and baselines databases created by EnsureCreated in older versions).
+            _serviceProvider.GetRequiredService<DatabaseInitializer>().Initialize();
 
             StaticFileLogger.LogInformation("Database initialized successfully");
         }

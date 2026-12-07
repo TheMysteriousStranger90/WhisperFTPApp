@@ -32,6 +32,8 @@ internal static class ServiceCollectionExtensions
 #endif
         });
 
+        collection.AddSingleton<DatabaseInitializer>();
+
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             collection.AddSingleton<ICredentialEncryption, CredentialEncryptionService>();
