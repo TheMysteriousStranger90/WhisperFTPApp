@@ -50,6 +50,11 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- Most types are internal; the test project needs access to them -->
+        <InternalsVisibleTo Include="WhisperFTPApp.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
         <AvaloniaResource Include="Styles\**"/>
         <!-- Images and the icon only; resx files and designer code are not avares assets -->
         <AvaloniaResource Include="Assets\*.jpg;Assets\*.png;Assets\*.ico"/>

@@ -89,15 +89,15 @@ jobs:
                     --no-restore `
                     /p:ContinuousIntegrationBuild=true
 
+            # dotnet test runs in Microsoft.Testing.Platform mode (see "test" in global.json)
             - name: Run Unit Tests
               if: matrix.configuration == 'Release'
               run: |
-                  dotnet test ${{ env.SOLUTION_NAME }} `
+                  dotnet test --solution ${{ env.SOLUTION_NAME }} `
                     --configuration ${{ matrix.configuration }} `
                     --no-build `
-                    --verbosity normal `
-                    --logger "trx;LogFileName=test-results.trx" `
-                    --results-directory ./TestResults
+                    --results-directory ./TestResults `
+                    --report-xunit-trx
 
             - name: Upload Test Results
               if: always() && matrix.configuration == 'Release'
@@ -106,7 +106,6 @@ jobs:
                   name: test-results
                   path: TestResults/**/*.trx
                   retention-days: 7
-                  if-no-files-found: ignore
 
             - name: Upload Build Artifacts (${{ matrix.configuration }})
               uses: actions/upload-artifact@v7

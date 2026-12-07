@@ -10,4 +10,7 @@
   <Folder Name="/src/">
     <Project Path="src/WhisperFTPApp/WhisperFTPApp.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WhisperFTPApp.Tests/WhisperFTPApp.Tests.csproj" />
+  </Folder>
 </Solution>
