@@ -1,4 +1,5 @@
-﻿using FluentFTP;
+﻿using System.Diagnostics.CodeAnalysis;
+using FluentFTP;
 using FluentFTP.Exceptions;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Logger;
@@ -7,10 +8,24 @@ using WhisperFTPApp.Services.Interfaces;
 
 namespace WhisperFTPApp.Services;
 
-internal sealed class FtpService : IFtpService, IDisposable
+/// <remarks>
+/// FTP has a single control connection per client and cannot multiplex commands: a listing sent while a
+/// transfer is running corrupts the session. Every operation therefore runs inside a session
+/// (<see cref="OpenSessionAsync"/>) that holds <see cref="_sessionLock"/> until the operation completes.
+/// </remarks>
+internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
 {
     private AsyncFtpClient? _client;
-    private readonly SemaphoreSlim _clientLock = new(1, 1);
+
+    // The server the user connected to with ConnectAsync; null when disconnected.
+    // Lost connections are re-established only to this server.
+    private FtpConfiguration? _activeConfiguration;
+
+    [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed",
+        Justification = "Disposing it while an operation still runs would make that operation's Release throw. " +
+                        "SemaphoreSlim holds no unmanaged resources unless AvailableWaitHandle is used.")]
+    private readonly SemaphoreSlim _sessionLock = new(1, 1);
+
     private const int MaxRetries = 3;
     private const int BaseDelay = 2000;
     private bool _disposed;
@@ -19,28 +34,28 @@ internal sealed class FtpService : IFtpService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
+        ObjectDisposedException.ThrowIf(_disposed, this);
         StaticFileLogger.LogInformation($"Attempting to connect to {configuration.FtpAddress}");
 
-        await _clientLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _sessionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _activeConfiguration = null;
+
             for (int attempt = 1; attempt <= MaxRetries; attempt++)
             {
                 try
                 {
                     StaticFileLogger.LogInformation($"Connection attempt {attempt} of {MaxRetries}");
 
-                    if (_client != null)
-                    {
-                        await _client.DisposeAsync().ConfigureAwait(false);
-                        _client = null;
-                    }
+                    await DisposeClientAsync().ConfigureAwait(false);
 
                     _client = CreateClient(configuration);
                     await _client.Connect(cancellationToken).ConfigureAwait(false);
 
                     if (_client.IsConnected)
                     {
+                        _activeConfiguration = configuration;
                         StaticFileLogger.LogInformation("Connection successful");
                         return true;
                     }
@@ -116,27 +131,46 @@ internal sealed class FtpService : IFtpService, IDisposable
         }
         finally
         {
-            _clientLock.Release();
+            if (_activeConfiguration is null)
+            {
+                await DisposeClientAsync().ConfigureAwait(false);
+            }
+
+            _sessionLock.Release();
         }
     }
 
     public async Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
-        await _clientLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await _sessionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Forget the server first: a late refresh must not silently reconnect after the user disconnected.
+            _activeConfiguration = null;
+
             if (_client != null)
             {
-                await _client.Disconnect(cancellationToken).ConfigureAwait(false);
-                await _client.DisposeAsync().ConfigureAwait(false);
-                _client = null;
+                try
+                {
+                    await _client.Disconnect(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    StaticFileLogger.LogWarning($"QUIT failed, closing the connection anyway: {ex.Message}");
+                }
+                finally
+                {
+                    await DisposeClientAsync().ConfigureAwait(false);
+                }
             }
 
             StaticFileLogger.LogInformation("Disconnected from FTP server");
         }
         finally
         {
-            _clientLock.Release();
+            _sessionLock.Release();
         }
     }
 
@@ -149,7 +183,7 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            using var testClient = CreateClient(configuration);
+            await using var testClient = CreateClient(configuration);
             testClient.Config.EncryptionMode = FtpEncryptionMode.Explicit;
 
             await testClient.Connect(cancellationToken).ConfigureAwait(false);
@@ -192,7 +226,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             var items = await client.GetListing(path, cancellationToken).ConfigureAwait(false);
 
             var result = items.Select(item => new FileSystemItem
@@ -216,7 +251,7 @@ internal sealed class FtpService : IFtpService, IDisposable
         catch (FtpMissingSocketException ex)
         {
             StaticFileLogger.LogError($"Connection lost while listing {path}: {ex.Message}");
-            ResetClient();
+            await ResetClientAsync().ConfigureAwait(false);
             throw;
         }
         catch (Exception ex)
@@ -238,7 +273,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             await client.CreateDirectory(remotePath, cancellationToken).ConfigureAwait(false);
 
             StaticFileLogger.LogInformation($"Directory created: {remotePath}");
@@ -273,7 +309,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             await client.DeleteDirectory(path, cancellationToken).ConfigureAwait(false);
 
             StaticFileLogger.LogInformation($"Directory deleted successfully: {path}");
@@ -306,7 +343,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             return await client.DirectoryExists(remotePath, cancellationToken).ConfigureAwait(false);
         }
         catch (FtpCommandException ex)
@@ -328,7 +366,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             var directory = await client.GetWorkingDirectory(cancellationToken).ConfigureAwait(false);
 
             StaticFileLogger.LogInformation($"Current working directory: {directory}");
@@ -363,7 +402,8 @@ internal sealed class FtpService : IFtpService, IDisposable
         {
             try
             {
-                var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+                await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+                var client = session.Client;
 
                 Progress<FtpProgress>? ftpProgress = null;
                 if (progress != null)
@@ -411,7 +451,7 @@ internal sealed class FtpService : IFtpService, IDisposable
                 lastException = ex;
                 StaticFileLogger.LogError(
                     $"Upload connection lost (attempt {attempt}/{maxRetries}) for {remotePath}: {ex.Message}");
-                ResetClient();
+                await ResetClientAsync().ConfigureAwait(false);
             }
             catch (FtpCommandException ex)
             {
@@ -431,7 +471,7 @@ internal sealed class FtpService : IFtpService, IDisposable
                 int delay = configuration.RetryDelay > 0 ? configuration.RetryDelay * attempt : BaseDelay * attempt;
                 StaticFileLogger.LogInformation($"Retrying upload in {delay}ms...");
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-                ResetClient();
+                await ResetClientAsync().ConfigureAwait(false);
             }
         }
 
@@ -455,7 +495,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
 
             Progress<FtpProgress>? ftpProgress = null;
             if (progress != null)
@@ -490,7 +531,7 @@ internal sealed class FtpService : IFtpService, IDisposable
         catch (FtpMissingSocketException ex)
         {
             StaticFileLogger.LogError($"Upload with resume lost connection for {remotePath}: {ex.Message}");
-            ResetClient();
+            await ResetClientAsync().ConfigureAwait(false);
             throw;
         }
         catch (Exception ex)
@@ -520,7 +561,8 @@ internal sealed class FtpService : IFtpService, IDisposable
         {
             try
             {
-                var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+                await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+                var client = session.Client;
 
                 Progress<FtpProgress>? ftpProgress = null;
                 if (progress != null)
@@ -569,7 +611,7 @@ internal sealed class FtpService : IFtpService, IDisposable
                 lastException = ex;
                 StaticFileLogger.LogError(
                     $"Download connection lost (attempt {attempt}/{maxRetries}) for {remotePath}: {ex.Message}");
-                ResetClient();
+                await ResetClientAsync().ConfigureAwait(false);
             }
             catch (FtpCommandException ex)
             {
@@ -589,7 +631,7 @@ internal sealed class FtpService : IFtpService, IDisposable
                 int delay = configuration.RetryDelay > 0 ? configuration.RetryDelay * attempt : BaseDelay * attempt;
                 StaticFileLogger.LogInformation($"Retrying download in {delay}ms...");
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-                ResetClient();
+                await ResetClientAsync().ConfigureAwait(false);
             }
         }
 
@@ -610,7 +652,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             await client.DeleteFile(remotePath, cancellationToken).ConfigureAwait(false);
 
             StaticFileLogger.LogInformation($"File deleted successfully: {remotePath}");
@@ -647,7 +690,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             await client.Rename(currentName, newName, cancellationToken).ConfigureAwait(false);
 
             StaticFileLogger.LogInformation("Renamed successfully");
@@ -682,7 +726,8 @@ internal sealed class FtpService : IFtpService, IDisposable
         // propagates: reporting "does not exist" would let the caller overwrite a file it never checked.
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             return await client.FileExists(remotePath, cancellationToken).ConfigureAwait(false);
         }
         catch (FtpCommandException ex) when (ex.CompletionCode == "550")
@@ -702,7 +747,8 @@ internal sealed class FtpService : IFtpService, IDisposable
         // null = the server cannot tell (file missing, SIZE not supported); connection errors propagate.
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             var size = await client.GetFileSize(remotePath, -1, cancellationToken).ConfigureAwait(false);
             return size >= 0 ? size : null;
         }
@@ -725,7 +771,8 @@ internal sealed class FtpService : IFtpService, IDisposable
         // null = the server cannot tell (file missing, MDTM not supported); connection errors propagate.
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             var modified = await client.GetModifiedTime(remotePath, cancellationToken).ConfigureAwait(false);
             return modified == DateTime.MinValue ? null : modified;
         }
@@ -747,7 +794,8 @@ internal sealed class FtpService : IFtpService, IDisposable
 
         try
         {
-            var client = await GetOrCreateClientAsync(configuration, cancellationToken).ConfigureAwait(false);
+            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
+            var client = session.Client;
             var size = await client.GetFileSize(remotePath, -1, cancellationToken).ConfigureAwait(false);
             var modified = await client.GetModifiedTime(remotePath, cancellationToken).ConfigureAwait(false);
 
@@ -921,60 +969,147 @@ internal sealed class FtpService : IFtpService, IDisposable
         return client;
     }
 
-    private async Task<AsyncFtpClient> GetOrCreateClientAsync(
-        FtpConfiguration configuration, CancellationToken cancellationToken)
+    /// <summary>
+    /// Takes the session lock and returns the connected client. The lock is held until the returned session
+    /// is disposed, so the whole operation (not just obtaining the client) runs alone on the control connection.
+    /// </summary>
+    private async Task<FtpSession> OpenSessionAsync(FtpConfiguration requested, CancellationToken cancellationToken)
     {
-        await _clientLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        await _sessionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_client != null && _client.IsConnected)
-            {
-                return _client;
-            }
-
-            if (_client != null)
-            {
-                await _client.DisposeAsync().ConfigureAwait(false);
-                _client = null;
-            }
-
-            _client = CreateClient(configuration);
-            await _client.Connect(cancellationToken).ConfigureAwait(false);
-
-            if (!_client.IsConnected)
-            {
-                throw new InvalidOperationException("Failed to connect FTP client");
-            }
-
-            return _client;
-        }
-        finally
-        {
-            _clientLock.Release();
-        }
-    }
-
-    private void ResetClient()
-    {
-        try
-        {
-            _client?.Dispose();
+            var client = await EnsureConnectedAsync(requested, cancellationToken).ConfigureAwait(false);
+            return new FtpSession(_sessionLock, client);
         }
         catch
         {
-            // ignore cleanup errors
+            _sessionLock.Release();
+            throw;
+        }
+    }
+
+    // Must be called with _sessionLock held.
+    private async Task<AsyncFtpClient> EnsureConnectedAsync(FtpConfiguration requested,
+        CancellationToken cancellationToken)
+    {
+        var active = _activeConfiguration
+                     ?? throw new InvalidOperationException("Not connected to an FTP server. Connect first.");
+
+        if (!IsSameServer(active, requested))
+        {
+            StaticFileLogger.LogWarning(
+                $"Operation requested for {requested.FtpAddress}:{requested.Port}, " +
+                $"but the session is connected to {active.FtpAddress}:{active.Port}; using the connected server");
         }
 
+        if (_client is { IsConnected: true })
+        {
+            return _client;
+        }
+
+        StaticFileLogger.LogWarning($"FTP connection to {active.FtpAddress} was lost; reconnecting");
+        await DisposeClientAsync().ConfigureAwait(false);
+
+        var client = CreateClient(active);
+        try
+        {
+            await client.Connect(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        if (!client.IsConnected)
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+            throw new InvalidOperationException($"Could not reconnect to {active.FtpAddress}");
+        }
+
+        _client = client;
+        return client;
+    }
+
+    private static bool IsSameServer(FtpConfiguration a, FtpConfiguration b) =>
+        string.Equals(a.FtpAddress, b.FtpAddress, StringComparison.OrdinalIgnoreCase)
+        && a.Port == b.Port
+        && string.Equals(a.Username, b.Username, StringComparison.Ordinal);
+
+    // Drops a broken connection; the next operation reconnects to the active server.
+    private async Task ResetClientAsync()
+    {
+        // No cancellation token: the broken client must always be dropped.
+        await _sessionLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await DisposeClientAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _sessionLock.Release();
+        }
+    }
+
+    // Must be called with _sessionLock held (or during disposal).
+    private async Task DisposeClientAsync()
+    {
+        var client = _client;
         _client = null;
+
+        if (client is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            StaticFileLogger.LogWarning($"Error while closing the FTP connection: {ex.Message}");
+        }
     }
 
     public void Dispose()
     {
         if (_disposed) return;
 
-        _client?.Dispose();
-        _client = null;
-        _clientLock.Dispose();
         _disposed = true;
+        _activeConfiguration = null;
+        var client = _client;
+        _client = null;
+        client?.Dispose();
+    }
+
+    // Does not wait for a running operation: on shutdown the connection is closed underneath it.
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+
+        _disposed = true;
+        _activeConfiguration = null;
+        await DisposeClientAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Holds the session lock for one operation; disposing it releases the lock.</summary>
+    private sealed class FtpSession(SemaphoreSlim sessionLock, AsyncFtpClient client) : IAsyncDisposable
+    {
+        private int _released;
+
+        public AsyncFtpClient Client { get; } = client;
+
+        public ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _released, 1) == 0)
+            {
+                sessionLock.Release();
+            }
+
+            return ValueTask.CompletedTask;
+        }
     }
 }
