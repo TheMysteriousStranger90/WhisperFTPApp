@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Reactive;
+using System.Reactive.Linq;
 using ReactiveUI;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Constants;
@@ -17,6 +18,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 {
     private readonly IFtpService _ftpService;
     private readonly ISettingsService _settingsService;
+    private readonly ICertificateTrustStore _certificateTrustStore;
 
     private string _ftpAddress = string.Empty;
     private string _username = string.Empty;
@@ -37,10 +39,12 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     // Passwords stay plain in memory; ISettingsService encrypts them when they are persisted.
     public ConnectionViewModel(
         IFtpService ftpService,
-        ISettingsService settingsService)
+        ISettingsService settingsService,
+        ICertificateTrustStore certificateTrustStore)
     {
         _ftpService = ftpService;
         _settingsService = settingsService;
+        _certificateTrustStore = certificateTrustStore;
 
         ConnectCommand = ReactiveCommand.CreateFromTask(
             ConnectAsync,
@@ -158,6 +162,12 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<FtpConnectionEntity, Unit> DeleteConnectionCommand { get; }
     public ReactiveCommand<Unit, Unit> ShowRecentConnectionsCommand { get; }
 
+    /// <summary>
+    /// Asks the user whether to trust a server certificate that failed validation. The view registers the
+    /// handler (a dialog); without a handler the certificate is not trusted.
+    /// </summary>
+    public Interaction<CertificateInfo, bool> ConfirmUntrustedCertificate { get; } = new();
+
     public event EventHandler<StatusChangedEventArgs>? StatusChanged;
     public event EventHandler? ConnectionEstablished;
     public event EventHandler? ConnectionLost;
@@ -207,7 +217,24 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             StatusChanged?.Invoke(this, new StatusChangedEventArgs("Connecting to FTP server..."));
 
             var configuration = CreateConfiguration();
-            bool isConnected = await _ftpService.ConnectAsync(configuration, cancellationToken).ConfigureAwait(true);
+            bool isConnected;
+            try
+            {
+                isConnected = await _ftpService.ConnectAsync(configuration, cancellationToken).ConfigureAwait(true);
+            }
+            catch (UntrustedCertificateException ex) when (ex.Certificate is not null)
+            {
+                if (!await AskToTrustCertificateAsync(ex.Certificate).ConfigureAwait(true))
+                {
+                    IsConnected = false;
+                    StatusChanged?.Invoke(this, new StatusChangedEventArgs(
+                        LocalizationService.Instance.GetString("CertificateNotTrusted")));
+                    return false;
+                }
+
+                await _certificateTrustStore.TrustAsync(ex.Certificate, cancellationToken).ConfigureAwait(true);
+                isConnected = await _ftpService.ConnectAsync(configuration, cancellationToken).ConfigureAwait(true);
+            }
 
             if (isConnected)
             {
@@ -230,6 +257,19 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             IsConnected = false;
             StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Connection error: {ex.Message}"));
             StaticFileLogger.LogError($"Connection error: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<bool> AskToTrustCertificateAsync(CertificateInfo certificate)
+    {
+        try
+        {
+            return await ConfirmUntrustedCertificate.Handle(certificate);
+        }
+        catch (UnhandledInteractionException<CertificateInfo, bool>)
+        {
+            // No view is listening (e.g. in tests): never trust silently.
             return false;
         }
     }

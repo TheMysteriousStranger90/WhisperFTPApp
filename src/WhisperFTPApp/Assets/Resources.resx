@@ -229,4 +229,43 @@ Networks with open FTP: {2}</value>
     <data name="SavedPasswordUnavailable" xml:space="preserve">
     <value>The saved password for this connection cannot be read on this computer. Enter the password and connect again.</value>
 </data>
+    <data name="CertTrustTitle" xml:space="preserve">
+    <value>Untrusted server certificate</value>
+</data>
+    <data name="CertTrustMessage" xml:space="preserve">
+    <value>The FTPS server presented a certificate that could not be verified. Trust it only if you are sure it belongs to your server, for example a self-signed certificate on your own NAS. The certificate is remembered for this server and port; if it ever changes, you will be asked again.</value>
+</data>
+    <data name="CertServer" xml:space="preserve">
+    <value>Server:</value>
+</data>
+    <data name="CertSubject" xml:space="preserve">
+    <value>Subject:</value>
+</data>
+    <data name="CertIssuer" xml:space="preserve">
+    <value>Issuer:</value>
+</data>
+    <data name="CertValidity" xml:space="preserve">
+    <value>Valid:</value>
+</data>
+    <data name="CertFingerprint" xml:space="preserve">
+    <value>SHA-256 fingerprint:</value>
+</data>
+    <data name="CertProblemNameMismatch" xml:space="preserve">
+    <value>The certificate was issued for a different server name.</value>
+</data>
+    <data name="CertProblemUntrusted" xml:space="preserve">
+    <value>The certificate is self-signed or issued by an unknown certificate authority.</value>
+</data>
+    <data name="CertProblemExpired" xml:space="preserve">
+    <value>The certificate has expired or is not valid yet.</value>
+</data>
+    <data name="CertTrustButton" xml:space="preserve">
+    <value>Trust and connect</value>
+</data>
+    <data name="CertCancelButton" xml:space="preserve">
+    <value>Cancel</value>
+</data>
+    <data name="CertificateNotTrusted" xml:space="preserve">
+    <value>Connection cancelled: the server certificate was not trusted.</value>
+</data>
 </root>

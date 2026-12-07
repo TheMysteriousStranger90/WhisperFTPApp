@@ -1,8 +1,7 @@
 ﻿using System.Globalization;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
+using System.Reactive.Linq;
+using System.Security.Cryptography;
 using WhisperFTPApp.Assets;
-using WhisperFTPApp.Data;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
 using WhisperFTPApp.ViewModels;
@@ -11,38 +10,34 @@ namespace WhisperFTPApp.Tests.ViewModels;
 
 public sealed class ConnectionViewModelTests : IAsyncLifetime
 {
-    private readonly TempDirectory _directory = new();
-    private readonly FtpService _ftpService = new();
+    private TestDatabase _database = null!;
+    private CertificateTrustStore _trustStore = null!;
+    private FtpService _ftpService = null!;
     private SettingsService _settingsService = null!;
+
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
-        var pathManager = new TestPathManager(_directory.Path);
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite($"Data Source={pathManager.GetDatabasePath()}")
-            .Options;
-        var contextFactory = new PooledDbContextFactory<AppDbContext>(options);
-        await using (var context = await contextFactory.CreateDbContextAsync(TestContext.Current.CancellationToken))
-        {
-            await context.Database.MigrateAsync(TestContext.Current.CancellationToken);
-        }
-
-        _settingsService = new SettingsService(contextFactory, new CredentialEncryptionService(), pathManager);
+        _database = await TestDatabase.CreateAsync(CancellationToken);
+        _trustStore = new CertificateTrustStore(_database.ContextFactory, TimeProvider.System);
+        _ftpService = new FtpService(_trustStore, TimeProvider.System);
+        _settingsService = new SettingsService(_database.ContextFactory, new CredentialEncryptionService(),
+            _database.PathManager);
     }
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         _settingsService.Dispose();
-        _ftpService.Dispose();
-        _directory.Dispose();
-        return ValueTask.CompletedTask;
+        await _ftpService.DisposeAsync();
+        _database.Dispose();
     }
 
     [Fact]
     public void SelectedRecentConnection_WithUnreadablePassword_FillsFieldsAndAsksForPasswordWithoutConnecting()
     {
         // Arrange: LoadConnectionsAsync returns an empty password when the stored one cannot be decrypted
-        using var viewModel = new ConnectionViewModel(_ftpService, _settingsService);
+        using var viewModel = CreateViewModel();
         var statusMessages = new List<string>();
         viewModel.StatusChanged += (_, e) => statusMessages.Add(e.Message);
         var connection = new FtpConnectionEntity
@@ -65,18 +60,99 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
         Assert.Equal(expected, Assert.Single(statusMessages));
     }
 
-    [Theory]
-    [InlineData("en")]
-    [InlineData("ru-RU")]
-    public void SavedPasswordUnavailable_IsTranslatedForEverySupportedLanguage(string cultureName)
+    [Fact]
+    public async Task ConnectCommand_WhenUserDeclinesUntrustedCertificate_StaysDisconnectedAndTrustsNothing()
     {
+        // Arrange
+        using var certificate = TestCertificates.CreateSelfSigned("localhost");
+        await using var server = new FakeFtpsServer(certificate);
+        using var viewModel = CreateViewModel(server.Port);
+        CertificateInfo? askedAbout = null;
+        using var handler = viewModel.ConfirmUntrustedCertificate.RegisterHandler(interaction =>
+        {
+            askedAbout = interaction.Input;
+            interaction.SetOutput(false);
+        });
+
         // Act
-        var text = Resources.ResourceManager.GetString("SavedPasswordUnavailable", new CultureInfo(cultureName));
+        var connected = await viewModel.ConnectCommand.Execute();
 
         // Assert
-        Assert.False(string.IsNullOrWhiteSpace(text));
-        Assert.NotEqual(
-            Resources.ResourceManager.GetString("SavedPasswordUnavailable", new CultureInfo(cultureName == "en" ? "ru-RU" : "en")),
-            text);
+        Assert.False(connected);
+        Assert.False(viewModel.IsConnected);
+        Assert.Equal(certificate.GetCertHashString(HashAlgorithmName.SHA256), askedAbout?.Thumbprint);
+        Assert.Empty(await _trustStore.GetTrustedThumbprintsAsync("127.0.0.1", server.Port, CancellationToken));
     }
+
+    [Fact]
+    public async Task ConnectCommand_WhenUserTrustsCertificate_RemembersItAndConnects()
+    {
+        // Arrange
+        using var certificate = TestCertificates.CreateSelfSigned("localhost");
+        await using var server = new FakeFtpsServer(certificate);
+        using var viewModel = CreateViewModel(server.Port);
+        using var handler = viewModel.ConfirmUntrustedCertificate.RegisterHandler(
+            interaction => interaction.SetOutput(true));
+
+        // Act
+        var connected = await viewModel.ConnectCommand.Execute();
+
+        // Assert
+        Assert.True(connected);
+        Assert.True(viewModel.IsConnected);
+        Assert.Contains(certificate.GetCertHashString(HashAlgorithmName.SHA256),
+            await _trustStore.GetTrustedThumbprintsAsync("127.0.0.1", server.Port, CancellationToken));
+    }
+
+    [Fact]
+    public async Task ConnectCommand_WithoutDialogHandler_NeverTrustsTheCertificate()
+    {
+        // Arrange
+        using var certificate = TestCertificates.CreateSelfSigned("localhost");
+        await using var server = new FakeFtpsServer(certificate);
+        using var viewModel = CreateViewModel(server.Port);
+        var statusMessages = new List<string>();
+        viewModel.StatusChanged += (_, e) => statusMessages.Add(e.Message);
+
+        // Act
+        var connected = await viewModel.ConnectCommand.Execute();
+
+        // Assert
+        Assert.False(connected);
+        Assert.Contains(Resources.ResourceManager.GetString("CertificateNotTrusted", CultureInfo.InvariantCulture),
+            statusMessages);
+    }
+
+    [Theory]
+    [InlineData("SavedPasswordUnavailable")]
+    [InlineData("CertificateNotTrusted")]
+    [InlineData("CertTrustTitle")]
+    [InlineData("CertTrustMessage")]
+    [InlineData("CertProblemNameMismatch")]
+    [InlineData("CertProblemUntrusted")]
+    [InlineData("CertProblemExpired")]
+    [InlineData("CertTrustButton")]
+    public void NewStrings_AreTranslatedToRussian(string key)
+    {
+        // Act
+        var english = Resources.ResourceManager.GetString(key, new CultureInfo("en"));
+        var russian = Resources.ResourceManager.GetString(key, new CultureInfo("ru-RU"));
+
+        // Assert: a missing ru-RU entry would silently fall back to the English text
+        Assert.False(string.IsNullOrWhiteSpace(english));
+        Assert.False(string.IsNullOrWhiteSpace(russian));
+        Assert.NotEqual(english, russian);
+    }
+
+    private ConnectionViewModel CreateViewModel(int port = 21) =>
+        new(_ftpService, _settingsService, _trustStore)
+        {
+            FtpAddress = "127.0.0.1",
+            Username = "user",
+            Password = "secret",
+            Port = port.ToString(CultureInfo.InvariantCulture),
+            EnableSsl = true,
+            AllowInvalidCertificates = false,
+            MaxRetries = 1,
+        };
 }

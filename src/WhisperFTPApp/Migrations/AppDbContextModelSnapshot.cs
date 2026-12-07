@@ -15,7 +15,7 @@ namespace WhisperFTPApp.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
             modelBuilder.Entity("WhisperFTPApp.Models.FtpConnectionEntity", b =>
                 {
@@ -51,6 +51,44 @@ namespace WhisperFTPApp.Migrations
                     b.HasIndex("Address");
 
                     b.ToTable("FtpConnections", (string)null);
+                });
+
+            modelBuilder.Entity("WhisperFTPApp.Models.TrustedCertificateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("NotAfter")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Thumbprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("TrustedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Host", "Port", "Thumbprint")
+                        .IsUnique();
+
+                    b.ToTable("TrustedCertificates", (string)null);
                 });
 #pragma warning restore 612, 618
         }

@@ -9,13 +9,25 @@ namespace WhisperFTPApp.Tests.Services;
 /// Session handling of <see cref="FtpService"/> without a real FTP server. Where a socket is needed, a local
 /// listener accepts the connection and never answers, which keeps <c>ConnectAsync</c> busy.
 /// </summary>
-public sealed class FtpServiceTests : IAsyncDisposable
+public sealed class FtpServiceTests : IAsyncLifetime
 {
-    private readonly FtpService _service = new();
+    private TestDatabase _database = null!;
+    private FtpService _service = null!;
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
-    public ValueTask DisposeAsync() => _service.DisposeAsync();
+    public async ValueTask InitializeAsync()
+    {
+        _database = await TestDatabase.CreateAsync(CancellationToken);
+        _service = new FtpService(new CertificateTrustStore(_database.ContextFactory, TimeProvider.System),
+            TimeProvider.System);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _service.DisposeAsync();
+        _database.Dispose();
+    }
 
     [Fact]
     public async Task ListDirectoryAsync_BeforeConnect_ThrowsInsteadOfConnectingSilently()

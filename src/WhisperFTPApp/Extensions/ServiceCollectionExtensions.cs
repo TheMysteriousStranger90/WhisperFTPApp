@@ -32,7 +32,9 @@ internal static class ServiceCollectionExtensions
 #endif
         });
 
+        collection.AddSingleton(TimeProvider.System);
         collection.AddSingleton<DatabaseInitializer>();
+        collection.AddSingleton<ICertificateTrustStore, CertificateTrustStore>();
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {

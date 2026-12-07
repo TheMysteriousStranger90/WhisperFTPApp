@@ -220,4 +220,43 @@
     <data name="SavedPasswordUnavailable" xml:space="preserve">
     <value>Сохранённый пароль для этого подключения не удаётся прочитать на этом компьютере. Введите пароль и подключитесь снова.</value>
 </data>
+    <data name="CertTrustTitle" xml:space="preserve">
+    <value>Недоверенный сертификат сервера</value>
+</data>
+    <data name="CertTrustMessage" xml:space="preserve">
+    <value>FTPS-сервер предъявил сертификат, который не удалось проверить. Доверяйте ему, только если уверены, что он принадлежит вашему серверу, например самоподписанный сертификат на вашем NAS. Сертификат запоминается для этого сервера и порта; если он изменится, вопрос появится снова.</value>
+</data>
+    <data name="CertServer" xml:space="preserve">
+    <value>Сервер:</value>
+</data>
+    <data name="CertSubject" xml:space="preserve">
+    <value>Субъект:</value>
+</data>
+    <data name="CertIssuer" xml:space="preserve">
+    <value>Издатель:</value>
+</data>
+    <data name="CertValidity" xml:space="preserve">
+    <value>Действителен:</value>
+</data>
+    <data name="CertFingerprint" xml:space="preserve">
+    <value>Отпечаток SHA-256:</value>
+</data>
+    <data name="CertProblemNameMismatch" xml:space="preserve">
+    <value>Сертификат выдан для другого имени сервера.</value>
+</data>
+    <data name="CertProblemUntrusted" xml:space="preserve">
+    <value>Сертификат самоподписанный или выдан неизвестным центром сертификации.</value>
+</data>
+    <data name="CertProblemExpired" xml:space="preserve">
+    <value>Срок действия сертификата истёк или ещё не начался.</value>
+</data>
+    <data name="CertTrustButton" xml:space="preserve">
+    <value>Доверять и подключиться</value>
+</data>
+    <data name="CertCancelButton" xml:space="preserve">
+    <value>Отмена</value>
+</data>
+    <data name="CertificateNotTrusted" xml:space="preserve">
+    <value>Подключение отменено: сертификату сервера не доверили.</value>
+</data>
 </root>

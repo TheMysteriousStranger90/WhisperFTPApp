@@ -27,14 +27,15 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         IFtpService ftpService,
         ISettingsService settingsService,
         IBackgroundService backgroundService,
-        IWifiScannerService scannerService)
+        IWifiScannerService scannerService,
+        ICertificateTrustStore certificateTrustStore)
     {
         ArgumentNullException.ThrowIfNull(ftpService);
         ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(backgroundService);
         ArgumentNullException.ThrowIfNull(scannerService);
 
-        _connectionViewModel = new ConnectionViewModel(ftpService, settingsService);
+        _connectionViewModel = new ConnectionViewModel(ftpService, settingsService, certificateTrustStore);
         _localFileViewModel = new LocalFileViewModel();
         _remoteFileViewModel = new RemoteFileViewModel(ftpService, () => _connectionViewModel.CreateConfiguration());
         _transferViewModel = new TransferViewModel(ftpService, () => _connectionViewModel.CreateConfiguration());

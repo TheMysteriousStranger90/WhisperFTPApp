@@ -13,9 +13,15 @@ namespace WhisperFTPApp.Services;
 /// transfer is running corrupts the session. Every operation therefore runs inside a session
 /// (<see cref="OpenSessionAsync"/>) that holds <see cref="_sessionLock"/> until the operation completes.
 /// </remarks>
-internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
+internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, TimeProvider timeProvider)
+    : IFtpService, IDisposable, IAsyncDisposable
 {
+    private static readonly IReadOnlySet<string> NoTrustedThumbprints = new HashSet<string>();
+
     private AsyncFtpClient? _client;
+
+    // Certificates the user trusted for the active server; used when reconnecting after a lost connection.
+    private IReadOnlySet<string> _activeTrustedThumbprints = NoTrustedThumbprints;
 
     // The server the user connected to with ConnectAsync; null when disconnected.
     // Lost connections are re-established only to this server.
@@ -37,6 +43,10 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         StaticFileLogger.LogInformation($"Attempting to connect to {configuration.FtpAddress}");
 
+        var host = GetHost(configuration);
+        var trustedThumbprints = await LoadTrustedThumbprintsAsync(configuration, host, cancellationToken)
+            .ConfigureAwait(false);
+
         await _sessionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -44,18 +54,20 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
 
             for (int attempt = 1; attempt <= MaxRetries; attempt++)
             {
+                var validator = new CertificateValidator(host, configuration.Port, trustedThumbprints, timeProvider);
                 try
                 {
                     StaticFileLogger.LogInformation($"Connection attempt {attempt} of {MaxRetries}");
 
                     await DisposeClientAsync().ConfigureAwait(false);
 
-                    _client = CreateClient(configuration);
+                    _client = CreateClient(configuration, validator);
                     await _client.Connect(cancellationToken).ConfigureAwait(false);
 
                     if (_client.IsConnected)
                     {
                         _activeConfiguration = configuration;
+                        _activeTrustedThumbprints = trustedThumbprints;
                         StaticFileLogger.LogInformation("Connection successful");
                         return true;
                     }
@@ -73,6 +85,11 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
                 {
                     StaticFileLogger.LogInformation("Connection cancelled by user");
                     throw;
+                }
+                catch (Exception ex) when (validator.RejectedCertificate is { } rejected)
+                {
+                    // Not retried: the same certificate would be rejected again. The caller asks the user.
+                    throw new UntrustedCertificateException(rejected, ex);
                 }
                 catch (FtpAuthenticationException ex)
                 {
@@ -149,6 +166,7 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
         {
             // Forget the server first: a late refresh must not silently reconnect after the user disconnected.
             _activeConfiguration = null;
+            _activeTrustedThumbprints = NoTrustedThumbprints;
 
             if (_client != null)
             {
@@ -183,7 +201,11 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
 
         try
         {
-            await using var testClient = CreateClient(configuration);
+            var host = GetHost(configuration);
+            var trustedThumbprints = await LoadTrustedThumbprintsAsync(configuration, host, cancellationToken)
+                .ConfigureAwait(false);
+            await using var testClient = CreateClient(configuration,
+                new CertificateValidator(host, configuration.Port, trustedThumbprints, timeProvider));
             testClient.Config.EncryptionMode = FtpEncryptionMode.Explicit;
 
             await testClient.Connect(cancellationToken).ConfigureAwait(false);
@@ -826,13 +848,27 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
         }
     }
 
-    private static AsyncFtpClient CreateClient(FtpConfiguration configuration)
-    {
-        var uri = new Uri(configuration.FtpAddress.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)
+    private static string GetHost(FtpConfiguration configuration) =>
+        new Uri(configuration.FtpAddress.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)
             ? configuration.FtpAddress
-            : $"ftp://{configuration.FtpAddress}");
+            : $"ftp://{configuration.FtpAddress}").Host;
 
-        var client = new AsyncFtpClient(uri.Host, configuration.Username, configuration.Password, configuration.Port);
+    private async Task<IReadOnlySet<string>> LoadTrustedThumbprintsAsync(FtpConfiguration configuration, string host,
+        CancellationToken cancellationToken)
+    {
+        if (!configuration.EnableSsl || configuration.AllowInvalidCertificates)
+        {
+            return NoTrustedThumbprints;
+        }
+
+        return await certificateTrustStore.GetTrustedThumbprintsAsync(host, configuration.Port, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static AsyncFtpClient CreateClient(FtpConfiguration configuration, CertificateValidator validator)
+    {
+        var host = GetHost(configuration);
+        var client = new AsyncFtpClient(host, configuration.Username, configuration.Password, configuration.Port);
 
         client.Config.ConnectTimeout = configuration.Timeout > 0 ? configuration.Timeout : 30000;
         client.Config.DataConnectionReadTimeout = configuration.ReadWriteTimeout > 0
@@ -853,94 +889,9 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
 
             if (!configuration.AllowInvalidCertificates)
             {
-                client.ValidateCertificate += (control, e) =>
-                {
-                    if (e.PolicyErrors == System.Net.Security.SslPolicyErrors.None)
-                    {
-                        e.Accept = true;
-                        return;
-                    }
-
-                    if (e.PolicyErrors.HasFlag(System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch))
-                    {
-                        StaticFileLogger.LogError(
-                            $"Certificate hostname mismatch! Expected: {uri.Host}, " +
-                            $"Subject: {e.Certificate?.Subject}");
-                        e.Accept = false;
-                        return;
-                    }
-
-                    if (e.PolicyErrors.HasFlag(System.Net.Security.SslPolicyErrors.RemoteCertificateNotAvailable))
-                    {
-                        StaticFileLogger.LogError("Remote certificate not available");
-                        e.Accept = false;
-                        return;
-                    }
-
-                    if (e.PolicyErrors.HasFlag(System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors)
-                        && e.Chain != null)
-                    {
-                        var toleratedFlags = new[]
-                        {
-                            System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.NoError,
-                            System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.UntrustedRoot,
-                            System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.PartialChain,
-                            System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.RevocationStatusUnknown,
-                            System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.OfflineRevocation,
-                            System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.NotTimeValid,
-                        };
-
-                        var criticalErrors = e.Chain.ChainStatus
-                            .Where(s => !toleratedFlags.Contains(s.Status))
-                            .ToList();
-
-                        if (criticalErrors.Count == 0)
-                        {
-                            if (e.Certificate != null)
-                            {
-                                var cert2 =
-                                    new System.Security.Cryptography.X509Certificates.X509Certificate2(e.Certificate);
-
-                                if (cert2.NotBefore <= DateTime.UtcNow && cert2.NotAfter >= DateTime.UtcNow)
-                                {
-                                    var chainWarnings = e.Chain.ChainStatus
-                                        .Where(s => s.Status != System.Security.Cryptography.X509Certificates
-                                            .X509ChainStatusFlags.NoError)
-                                        .Select(s => s.Status.ToString());
-
-                                    StaticFileLogger.LogInformation(
-                                        $"Certificate accepted. Leaf cert valid: " +
-                                        $"{cert2.NotBefore:yyyy-MM-dd} - {cert2.NotAfter:yyyy-MM-dd}. " +
-                                        $"Tolerated chain warnings: [{string.Join(", ", chainWarnings)}]. " +
-                                        $"Subject: {e.Certificate.Subject}");
-                                    e.Accept = true;
-                                    return;
-                                }
-
-                                StaticFileLogger.LogError(
-                                    $"Server (leaf) certificate expired! " +
-                                    $"Valid: {cert2.NotBefore:yyyy-MM-dd} - {cert2.NotAfter:yyyy-MM-dd}, " +
-                                    $"Subject: {cert2.Subject}");
-                                e.Accept = false;
-                                return;
-                            }
-
-                            e.Accept = false;
-                            return;
-                        }
-
-                        var errorDetails = string.Join(", ",
-                            criticalErrors.Select(s => $"{s.Status}: {s.StatusInformation}"));
-                        StaticFileLogger.LogError(
-                            $"Certificate chain has critical errors: {errorDetails}. " +
-                            $"Subject: {e.Certificate?.Subject}, Issuer: {e.Certificate?.Issuer}");
-                        e.Accept = false;
-                        return;
-                    }
-
-                    StaticFileLogger.LogError($"Certificate rejected: {e.PolicyErrors}");
-                    e.Accept = false;
-                };
+                // FluentFTP raises this synchronously for the control connection and for data connections
+                // whose certificate differs from it (FluentFTP 55.1+).
+                client.ValidateCertificate += (_, e) => e.Accept = validator.Validate(e.Certificate, e.PolicyErrors);
             }
         }
         else
@@ -962,7 +913,7 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
         client.Config.SocketKeepAlive = true;
 
         StaticFileLogger.LogInformation(
-            $"Client created - Host: {uri.Host}, Port: {configuration.Port}, SSL: {configuration.EnableSsl}, " +
+            $"Client created - Host: {host}, Port: {configuration.Port}, SSL: {configuration.EnableSsl}, " +
             $"Passive: {configuration.UsePassive}, BufferSize: {configuration.BufferSize}, " +
             $"CertValidation: {!configuration.AllowInvalidCertificates}");
 
@@ -1012,14 +963,21 @@ internal sealed class FtpService : IFtpService, IDisposable, IAsyncDisposable
         StaticFileLogger.LogWarning($"FTP connection to {active.FtpAddress} was lost; reconnecting");
         await DisposeClientAsync().ConfigureAwait(false);
 
-        var client = CreateClient(active);
+        var validator = new CertificateValidator(GetHost(active), active.Port, _activeTrustedThumbprints, timeProvider);
+        var client = CreateClient(active, validator);
         try
         {
             await client.Connect(cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
             await client.DisposeAsync().ConfigureAwait(false);
+
+            if (validator.RejectedCertificate is { } rejected)
+            {
+                throw new UntrustedCertificateException(rejected, ex);
+            }
+
             throw;
         }
 
