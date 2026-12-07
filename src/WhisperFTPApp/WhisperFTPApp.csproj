@@ -9,6 +9,8 @@
         <TargetFramework>net10.0-windows</TargetFramework>
 
         <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+        <!-- Required by the source-generated [LibraryImport] marshalling code (SYSLIB1062) -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <ApplicationManifest>app.manifest</ApplicationManifest>
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
         <ApplicationIcon>./Assets/icon.ico</ApplicationIcon>

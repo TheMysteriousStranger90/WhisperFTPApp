@@ -2,7 +2,7 @@
 
 namespace WhisperFTPApp.Services;
 
-public sealed class SingleInstanceService : IDisposable
+public sealed partial class SingleInstanceService : IDisposable
 {
     private const string MutexName = "Global\\AzioWhisperFTP_SingleInstance_Mutex";
     private Mutex? _mutex;
@@ -53,23 +53,23 @@ public sealed class SingleInstanceService : IDisposable
         _mutex = null;
     }
 
-    private static class NativeMethods
+    private static partial class NativeMethods
     {
         public const int SW_RESTORE = 9;
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
+        [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
+        public static partial IntPtr FindWindow(string? lpClassName, string lpWindowName);
 
-        [DllImport("user32.dll")]
+        [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool SetForegroundWindow(IntPtr hWnd);
+        public static partial bool SetForegroundWindow(IntPtr hWnd);
 
-        [DllImport("user32.dll")]
+        [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool IsIconic(IntPtr hWnd);
+        public static partial bool IsIconic(IntPtr hWnd);
 
-        [DllImport("user32.dll")]
+        [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        public static partial bool ShowWindow(IntPtr hWnd, int nCmdShow);
     }
 }

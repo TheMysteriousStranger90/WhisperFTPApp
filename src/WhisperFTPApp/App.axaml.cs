@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data.Core.Plugins;
@@ -41,7 +41,7 @@ internal sealed partial class App : Application
     {
         try
         {
-            BindingPlugins.DataValidators.RemoveAt(0);
+            DisableAvaloniaDataAnnotationValidation();
 
             var collection = new ServiceCollection();
 
@@ -76,6 +76,20 @@ internal sealed partial class App : Application
             }
 
             throw;
+        }
+    }
+
+    // Avoid duplicate validation from both Avalonia and the view models:
+    // remove only the DataAnnotations plugin instead of whatever happens to sit at index 0.
+    private static void DisableAvaloniaDataAnnotationValidation()
+    {
+        var pluginsToRemove = BindingPlugins.DataValidators
+            .OfType<DataAnnotationsValidationPlugin>()
+            .ToArray();
+
+        foreach (var plugin in pluginsToRemove)
+        {
+            BindingPlugins.DataValidators.Remove(plugin);
         }
     }
 
