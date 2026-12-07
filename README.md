@@ -70,7 +70,7 @@ AzioWhisper FTP stores all application data in your Documents folder for easy ac
 
 | Component | Technology |
 |-----------|-----------|
-| **Framework** | .NET 9.0 |
+| **Framework** | .NET 10.0 |
 | **UI Framework** | Avalonia UI 11.x |
 | **Architecture** | MVVM Pattern |
 | **FTP Client** | FluentFTP |

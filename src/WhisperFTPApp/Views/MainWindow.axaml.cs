@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using WhisperFTPApp.ViewModels;
 
 namespace WhisperFTPApp.Views;
