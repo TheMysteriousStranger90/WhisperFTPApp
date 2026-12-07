@@ -5,7 +5,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <TargetFramework>net9.0</TargetFramework>
+        <!-- Windows-only: DPAPI (ProtectedData), managedwifi (wlanapi) and user32 interop -->
+        <TargetFramework>net10.0-windows</TargetFramework>
 
         <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
         <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -25,29 +26,11 @@
         <Description>AzioWhisper FTP is designed for seamless file management and transfer operations.</Description>
         <PackageReadmeFile>README.md</PackageReadmeFile>
 
-        <!-- Publishing Settings -->
-        <PublishSingleFile>true</PublishSingleFile>
-        <PublishTrimmed>false</PublishTrimmed>
-        <SelfContained>true</SelfContained>
-        <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-        <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-        <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-        <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-
-        <!-- ReadyToRun for faster startup (Hybrid approach) -->
-        <PublishReadyToRun>true</PublishReadyToRun>
-        <PublishReadyToRunShowWarnings>true</PublishReadyToRunShowWarnings>
-        <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
-
-        <!-- Performance Optimizations -->
-        <TieredCompilation>true</TieredCompilation>
-        <TieredCompilationQuickJit>true</TieredCompilationQuickJit>
-        <ServerGarbageCollection>true</ServerGarbageCollection>
+        <!-- Publishing settings (self-contained, single file, ReadyToRun): Properties/PublishProfiles/win-x64.pubxml -->
 
         <!-- Debug Settings -->
         <DebugType>embedded</DebugType>
         <DebugSymbols>true</DebugSymbols>
-
     </PropertyGroup>
 
     <!-- Release Configuration -->
@@ -66,7 +49,8 @@
 
     <ItemGroup>
         <AvaloniaResource Include="Styles\**"/>
-        <AvaloniaResource Include="Assets\**"/>
+        <!-- Images and the icon only; resx files and designer code are not avares assets -->
+        <AvaloniaResource Include="Assets\*.jpg;Assets\*.png;Assets\*.ico"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -97,10 +81,6 @@
         <PackageReference Include="ReactiveUI"/>
         <PackageReference Include="Splat"/>
 
-        <!-- System Libraries -->
-        <PackageReference Include="System.Resources.Extensions"/>
-        <PackageReference Include="System.Resources.ResourceManager"/>
-
         <!-- Networking -->
         <PackageReference Include="managedwifi"/>
 
@@ -113,19 +93,13 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Content Include="Assets\*.jpg">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </Content>
-    </ItemGroup>
-
-    <ItemGroup>
         <EmbeddedResource Update="Assets\Resources.resx">
             <Generator>ResXFileCodeGenerator</Generator>
             <LastGenOutput>Resources.Designer.cs</LastGenOutput>
         </EmbeddedResource>
+        <!-- Satellite resx: compiled into ru-RU\AzioWhisperFTP.resources.dll, no designer class needed -->
         <EmbeddedResource Update="Assets\Resources.ru-RU.resx">
-            <Generator>ResXFileCodeGenerator</Generator>
-            <LastGenOutput>Resources.ru-RU.Designer.cs</LastGenOutput>
+            <DependentUpon>Resources.resx</DependentUpon>
         </EmbeddedResource>
     </ItemGroup>
 
@@ -134,11 +108,6 @@
             <DesignTime>True</DesignTime>
             <AutoGen>True</AutoGen>
             <DependentUpon>Resources.resx</DependentUpon>
-        </Compile>
-        <Compile Update="Assets\Resources.ru-RU.Designer.cs">
-            <DesignTime>True</DesignTime>
-            <AutoGen>True</AutoGen>
-            <DependentUpon>Resources.ru-RU.resx</DependentUpon>
         </Compile>
     </ItemGroup>
 

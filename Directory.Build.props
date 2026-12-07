@@ -3,7 +3,7 @@
     <PropertyGroup>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
-        <LangVersion>latest</LangVersion>
+        <LangVersion>14</LangVersion>
         <Features>strict</Features>
 
         <!-- Code analysis. AnalysisLevel is pinned so that a newer SDK does not bring new rules unannounced. -->
