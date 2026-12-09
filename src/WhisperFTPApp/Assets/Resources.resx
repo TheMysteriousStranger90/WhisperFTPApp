@@ -312,4 +312,7 @@ Networks with open FTP: {2}</value>
     <data name="FtpServer" xml:space="preserve">
     <value>FTP server</value>
 </data>
+    <data name="SelectedCountLabel" xml:space="preserve">
+    <value>Selected:</value>
+</data>
 </root>

@@ -1,6 +1,7 @@
 ﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:WhisperFTPApp.ViewModels"
+             xmlns:globalization="using:System.Globalization"
              xmlns:global="clr-namespace:WhisperFTPApp.Converters"
              x:DataType="vm:SettingsWindowViewModel"
              x:Class="WhisperFTPApp.Views.SettingsView">
@@ -17,7 +18,7 @@
                     </ItemsPanelTemplate>
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
-                    <DataTemplate>
+                    <DataTemplate x:DataType="x:String">
                         <Border Width="200"
                                 Height="120"
                                 Margin="8"
@@ -47,7 +48,7 @@
                 <ComboBox ItemsSource="{Binding AvailableLanguages}"
                           SelectedItem="{Binding SelectedLanguage}">
                     <ComboBox.ItemTemplate>
-                        <DataTemplate>
+                        <DataTemplate x:DataType="globalization:CultureInfo">
                             <TextBlock Text="{Binding DisplayName}" />
                         </DataTemplate>
                     </ComboBox.ItemTemplate>

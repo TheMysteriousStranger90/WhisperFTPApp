@@ -1,6 +1,7 @@
 ﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:WhisperFTPApp.ViewModels"
+             xmlns:models="using:WhisperFTPApp.Models"
              xmlns:global="clr-namespace:WhisperFTPApp.Converters"
              x:DataType="vm:ScanWindowViewModel"
              x:Class="WhisperFTPApp.Views.ScanView">
@@ -174,7 +175,7 @@
                                                   Width="150"/>
                                 <DataGridTemplateColumn Header="{DynamicResource FtpStatus}" Width="150">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
+                                        <DataTemplate x:DataType="models:WifiNetwork">
                                             <TextBlock Text="{Binding ScanStatus}"
                                                       VerticalAlignment="Center"
                                                       HorizontalAlignment="Center">
@@ -215,7 +216,7 @@
                                               Width="140"/>
                             <DataGridTemplateColumn Header="{DynamicResource FtpStatus}" Width="120">
                                 <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
+                                    <DataTemplate x:DataType="models:WifiNetwork">
                                         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                                             <Ellipse Width="10" Height="10"
                                                    Fill="{Binding HasOpenFtp, Converter={x:Static global:FtpStatusConverter.Instance}}"/>
@@ -281,7 +282,7 @@
                                                   Width="150"/>
                                 <DataGridTemplateColumn Header="{DynamicResource Anonymous}" Width="100">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
+                                        <DataTemplate x:DataType="models:FtpServerInfo">
                                             <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                                                 <Ellipse Width="10"
                                                          Height="10"
@@ -293,7 +294,7 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="{DynamicResource SSL}" Width="80">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
+                                        <DataTemplate x:DataType="models:FtpServerInfo">
                                             <TextBlock Text="{Binding SupportsSSL}"
                                                       HorizontalAlignment="Center"/>
                                         </DataTemplate>

@@ -17,7 +17,7 @@
         Title="AzioWhisper FTP">
 
     <Window.Background>
-        <Binding Path="BackgroundPath" Converter="{x:Static global:WindowBackgroundConverter.Instance}" />
+        <CompiledBinding Path="BackgroundPath" Converter="{x:Static global:WindowBackgroundConverter.Instance}" />
     </Window.Background>
 
     <Window.Styles>

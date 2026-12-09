@@ -311,6 +311,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     [InlineData("FtpServersLabel")]
     [InlineData("ScanModeLabel")]
     [InlineData("FtpServer")]
+    [InlineData("SelectedCountLabel")]
     public void NewStrings_AreTranslatedToRussian(string key)
     {
         // Act

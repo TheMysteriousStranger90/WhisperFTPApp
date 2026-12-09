@@ -306,4 +306,7 @@
     <data name="SSL" xml:space="preserve">
     <value>SSL</value>
 </data>
+    <data name="SelectedCountLabel" xml:space="preserve">
+    <value>Выбрано:</value>
+</data>
 </root>
