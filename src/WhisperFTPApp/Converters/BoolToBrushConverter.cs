@@ -1,27 +1,20 @@
 ﻿using System.Globalization;
 using Avalonia.Data.Converters;
-using Avalonia.Media;
 
 namespace WhisperFTPApp.Converters;
 
+/// <summary>true → green, false → red, anything else (null: not checked) → grey.</summary>
 internal sealed class BoolToBrushConverter : IValueConverter
 {
     public static readonly BoolToBrushConverter Instance = new();
 
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
-        if (value is bool boolValue)
-        {
-            return boolValue
-                ? new SolidColorBrush(Color.FromRgb(76, 175, 80))
-                : new SolidColorBrush(Color.FromRgb(244, 67, 54));
-        }
+        true => StatusBrushes.Success,
+        false => StatusBrushes.Failure,
+        _ => StatusBrushes.Unknown,
+    };
 
-        return new SolidColorBrush(Color.FromRgb(158, 158, 158));
-    }
-
-    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        throw new NotImplementedException();
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }
