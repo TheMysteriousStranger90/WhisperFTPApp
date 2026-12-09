@@ -37,10 +37,10 @@ public sealed class DatabaseInitializerTests : IDisposable
     public void Dispose() => _directory.Dispose();
 
     [Fact]
-    public async Task Initialize_OnNewDatabase_AppliesAllMigrations()
+    public async Task InitializeAsync_OnNewDatabase_AppliesAllMigrations()
     {
         // Act
-        _initializer.Initialize();
+        await _initializer.InitializeAsync(CancellationToken);
 
         // Assert
         await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);
@@ -49,7 +49,7 @@ public sealed class DatabaseInitializerTests : IDisposable
     }
 
     [Fact]
-    public async Task Initialize_OnLegacyDatabaseWithoutHistory_RecordsBaselineAndKeepsData()
+    public async Task InitializeAsync_OnLegacyDatabaseWithoutHistory_RecordsBaselineAndKeepsData()
     {
         // Arrange: a database as created by EnsureCreated(), with one saved connection
         await using (var legacy = await _contextFactory.CreateDbContextAsync(CancellationToken))
@@ -61,7 +61,7 @@ public sealed class DatabaseInitializerTests : IDisposable
         }
 
         // Act
-        _initializer.Initialize();
+        await _initializer.InitializeAsync(CancellationToken);
 
         // Assert
         await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);
@@ -73,13 +73,13 @@ public sealed class DatabaseInitializerTests : IDisposable
     }
 
     [Fact]
-    public async Task Initialize_WhenRunTwice_LeavesDatabaseMigratedAndUsable()
+    public async Task InitializeAsync_WhenRunTwice_LeavesDatabaseMigratedAndUsable()
     {
         // Arrange
-        _initializer.Initialize();
+        await _initializer.InitializeAsync(CancellationToken);
 
         // Act
-        _initializer.Initialize();
+        await _initializer.InitializeAsync(CancellationToken);
 
         // Assert
         await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);

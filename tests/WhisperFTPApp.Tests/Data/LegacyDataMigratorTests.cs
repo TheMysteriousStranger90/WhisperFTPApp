@@ -116,8 +116,8 @@ public sealed class LegacyDataMigratorTests : IDisposable
 
         // Act
         _migrator.CopyLegacyDataIfNeeded();
-        new DatabaseInitializer(new PooledDbContextFactory<AppDbContext>(CreateOptions(_pathManager.GetDatabasePath())))
-            .Initialize();
+        await new DatabaseInitializer(new PooledDbContextFactory<AppDbContext>(CreateOptions(_pathManager.GetDatabasePath())))
+            .InitializeAsync(CancellationToken);
 
         // Assert
         await using var current = new AppDbContext(CreateOptions(_pathManager.GetDatabasePath()));

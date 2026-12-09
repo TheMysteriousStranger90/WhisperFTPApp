@@ -31,11 +31,17 @@ internal static class StaticFileLogger
         _logQueue.Enqueue(logEntry);
     }
 
+    // Timer callback: skip this round if another flush is already writing.
     private static void FlushLogs(object? state)
     {
         if (_logQueue.IsEmpty) return;
 
-        if (!_writeLock.Wait(0)) return;
+        WriteQueuedEntries(TimeSpan.Zero);
+    }
+
+    private static void WriteQueuedEntries(TimeSpan lockTimeout)
+    {
+        if (!_writeLock.Wait(lockTimeout)) return;
 
         try
         {
@@ -74,8 +80,9 @@ internal static class StaticFileLogger
         Log(LogLevel.Error, message);
     }
 
-    public static void Flush()
-    {
-        FlushLogs(null);
-    }
+    /// <summary>
+    /// Writes everything queued so far. Waits for a flush the timer may be running, so the last lines are not
+    /// lost on exit or in a crash handler.
+    /// </summary>
+    public static void Flush() => WriteQueuedEntries(TimeSpan.FromSeconds(2));
 }

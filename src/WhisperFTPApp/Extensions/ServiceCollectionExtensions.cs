@@ -36,6 +36,7 @@ internal static class ServiceCollectionExtensions
         collection.AddSingleton(serviceProvider => new LegacyDataMigrator(
             PathManagerService.LegacyDocumentsDirectory, serviceProvider.GetRequiredService<IPathManager>()));
         collection.AddSingleton<DatabaseInitializer>();
+        collection.AddSingleton<AppStartup>();
         collection.AddSingleton<ICertificateTrustStore, CertificateTrustStore>();
 
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))

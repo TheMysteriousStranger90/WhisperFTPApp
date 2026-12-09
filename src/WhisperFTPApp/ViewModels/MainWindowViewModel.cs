@@ -92,8 +92,6 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
         BackgroundPath = backgroundService.CurrentBackground;
         backgroundService.BackgroundChanged.Subscribe(path => BackgroundPath = path);
-
-        _ = backgroundService.InitializeAsync();
     }
 
     public ConnectionViewModel Connection => _connectionViewModel;
