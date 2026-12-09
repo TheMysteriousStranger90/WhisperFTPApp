@@ -1,14 +1,14 @@
 ﻿using System.Collections.ObjectModel;
 using System.Reactive;
 using System.Reactive.Disposables;
-using Avalonia.Controls;
-using Avalonia.Platform.Storage;
+using System.Reactive.Linq;
 using ReactiveUI;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
+using WhisperFTPApp.Services;
 
 namespace WhisperFTPApp.ViewModels;
 
@@ -31,7 +31,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         NavigateLocalUpCommand = ReactiveCommand.Create(NavigateLocalUp);
         RefreshLocalCommand = ReactiveCommand.CreateFromTask(RefreshLocalFilesAsync);
         NavigateToLocalDirectoryCommand = ReactiveCommand.Create<FileSystemItem>(NavigateToLocalDirectory);
-        BrowseCommand = ReactiveCommand.CreateFromTask<Control?>(BrowseFilesAsync);
+        BrowseCommand = ReactiveCommand.CreateFromTask(BrowseFilesAsync);
 
         _subscriptions.ReportErrorsTo(
             message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
@@ -100,7 +100,13 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> NavigateLocalUpCommand { get; }
     public ReactiveCommand<Unit, Unit> RefreshLocalCommand { get; }
     public ReactiveCommand<FileSystemItem, Unit> NavigateToLocalDirectoryCommand { get; }
-    public ReactiveCommand<Control?, Unit> BrowseCommand { get; }
+    public ReactiveCommand<Unit, Unit> BrowseCommand { get; }
+
+    /// <summary>
+    /// Asks the user for a folder; the input is the dialog title, the output the chosen path or null.
+    /// The view shows the system folder picker; without a handler nothing is picked.
+    /// </summary>
+    public Interaction<string, string?> PickFolder { get; } = new();
 
     public event EventHandler<StatusChangedEventArgs>? StatusChanged;
 
@@ -139,22 +145,20 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private async Task BrowseFilesAsync(Control? control, CancellationToken cancellationToken = default)
+    private async Task BrowseFilesAsync(CancellationToken cancellationToken)
     {
-        if (control == null) return;
-
-        var topLevel = TopLevel.GetTopLevel(control);
-        if (topLevel?.StorageProvider == null) return;
-
-        var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        string? selectedPath;
+        try
         {
-            Title = "Select Folder",
-            AllowMultiple = false
-        }).ConfigureAwait(true);
-
-        if (folders.Count > 0)
+            selectedPath = await PickFolder.Handle(LocalizationService.Instance.GetString("SelectFolder"));
+        }
+        catch (UnhandledInteractionException<string, string?>)
         {
-            var selectedPath = folders[0].Path.LocalPath;
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(selectedPath))
+        {
             LocalCurrentPath = selectedPath;
             await RefreshLocalFilesAsync(cancellationToken);
         }

@@ -315,4 +315,7 @@ Networks with open FTP: {2}</value>
     <data name="SelectedCountLabel" xml:space="preserve">
     <value>Selected:</value>
 </data>
+    <data name="SelectFolder" xml:space="preserve">
+    <value>Select folder</value>
+</data>
 </root>

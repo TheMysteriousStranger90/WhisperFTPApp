@@ -17,6 +17,7 @@ internal sealed class FakeFtpService : IFtpService
     public ConcurrentQueue<string> Uploaded { get; } = new();
     public ConcurrentQueue<string> Downloaded { get; } = new();
     public ConcurrentQueue<string> CreatedDirectories { get; } = new();
+    public ConcurrentQueue<string> Deleted { get; } = new();
 
     /// <summary>Remote folders that already exist: creating them fails with 550, as on a real server.</summary>
     public HashSet<string> ExistingRemoteDirectories { get; } = [];
@@ -108,16 +109,21 @@ internal sealed class FakeFtpService : IFtpService
     private TaskCompletionSource<IEnumerable<FileSystemItem>> GetListing(string path) =>
         _listings.GetOrAdd(path, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
 
+    /// <summary>Every connect succeeds: the fake has no session to open.</summary>
     public Task<bool> ConnectAsync(FtpConfiguration configuration, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+        Task.FromResult(true);
 
-    public Task DisconnectAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task<bool> TestSecureConnectionAsync(FtpConfiguration configuration,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task DeleteDirectoryAsync(FtpConfiguration configuration, string path,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        Deleted.Enqueue(path);
+        return Task.CompletedTask;
+    }
 
     public Task<bool> DirectoryExistsAsync(FtpConfiguration configuration, string remotePath,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -130,7 +136,11 @@ internal sealed class FakeFtpService : IFtpService
         throw new NotSupportedException();
 
     public Task DeleteFileAsync(FtpConfiguration configuration, string remotePath,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        Deleted.Enqueue(remotePath);
+        return Task.CompletedTask;
+    }
 
     public Task RenameAsync(FtpConfiguration configuration, string currentName, string newName,
         CancellationToken cancellationToken = default) => throw new NotSupportedException();

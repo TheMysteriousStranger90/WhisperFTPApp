@@ -7,7 +7,7 @@
              xmlns:io="using:System.IO"
              xmlns:i="using:Avalonia.Xaml.Interactivity"
              xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
-             x:DataType="viewModels:MainWindowViewModel"
+             x:DataType="viewModels:FileManagerViewModel"
              x:Class="WhisperFTPApp.Views.MainView">
 
     <DockPanel Grid.Column="1" Margin="8,16,16,16">
@@ -23,7 +23,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="navigations:BreadcrumbItem">
                             <Button Classes="link" Content="{Binding Display}"
-                                    Command="{Binding $parent[ItemsControl].((viewModels:MainWindowViewModel)DataContext).RemoteFiles.NavigateToPathCommand}"
+                                    Command="{Binding $parent[ItemsControl].((viewModels:FileManagerViewModel)DataContext).RemoteFiles.NavigateToPathCommand}"
                                     CommandParameter="{Binding Path}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -76,7 +76,7 @@
                                                 <TextBlock Text="{Binding Address}"
                                                            VerticalAlignment="Center" />
                                                 <Button Grid.Column="1"
-                                                        Command="{Binding $parent[ListBox].((viewModels:MainWindowViewModel)DataContext).Connection.DeleteConnectionCommand}"
+                                                        Command="{Binding $parent[ListBox].((viewModels:FileManagerViewModel)DataContext).Connection.DeleteConnectionCommand}"
                                                         CommandParameter="{Binding}"
                                                         Background="Transparent"
                                                         Margin="8,0,0,0">
@@ -182,6 +182,12 @@
                                     Command="{Binding LocalFiles.NavigateLocalUpCommand}"
                                     Margin="0,0,4,0">
                                 <PathIcon Data="{StaticResource ArrowUpIcon}" />
+                            </Button>
+                            <Button DockPanel.Dock="Right"
+                                    Command="{Binding LocalFiles.BrowseCommand}"
+                                    ToolTip.Tip="{DynamicResource SelectFolder}"
+                                    Margin="4,0,0,0">
+                                <PathIcon Data="{StaticResource FolderIcon}" />
                             </Button>
                             <TextBox Text="{Binding LocalFiles.LocalCurrentPath}" IsReadOnly="True" />
                         </DockPanel>

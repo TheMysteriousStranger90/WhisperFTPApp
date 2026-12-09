@@ -309,4 +309,7 @@
     <data name="SelectedCountLabel" xml:space="preserve">
     <value>Выбрано:</value>
 </data>
+    <data name="SelectFolder" xml:space="preserve">
+    <value>Выбрать папку</value>
+</data>
 </root>

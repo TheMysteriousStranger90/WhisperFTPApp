@@ -54,7 +54,7 @@
             </StackPanel>
         </Border>
         <ContentControl Grid.Column="1"
-                        Content="{Binding CurrentView}"
+                        Content="{Binding CurrentPage}"
                         Margin="8,16,16,16" />
     </Grid>
 </Window>

@@ -48,20 +48,21 @@ internal static class ServiceCollectionExtensions
         collection.AddSingleton<IFtpService, FtpService>();
         collection.AddSingleton<IBackgroundService, BackgroundService>();
         collection.AddSingleton<IWifiScannerService, WifiScannerService>();
+        // Still a static singleton (LocalizationService.Instance); registered so view models receive it.
+        collection.AddSingleton(LocalizationService.Instance);
     }
 
     public static void AddCommonViewModels(this IServiceCollection collection)
     {
         collection.AddTransient<MainWindowViewModel>();
+        collection.AddTransient<FileManagerViewModel>();
+        collection.AddTransient<ConnectionViewModel>();
+        collection.AddTransient<LocalFileViewModel>();
         collection.AddTransient<SettingsWindowViewModel>();
         collection.AddTransient<ScanWindowViewModel>();
     }
 
-    public static void AddCommonWindows(this IServiceCollection collection)
-    {
+    // Page views are created by ViewLocator from the current page view model, not by the container.
+    public static void AddCommonWindows(this IServiceCollection collection) =>
         collection.AddTransient<MainWindow>();
-        collection.AddTransient<MainView>();
-        collection.AddTransient<SettingsView>();
-        collection.AddTransient<ScanView>();
-    }
 }
