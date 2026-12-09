@@ -5,16 +5,22 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Avalonia UI Framework -->
-    <PackageVersion Include="Avalonia" Version="11.3.23" />
-    <PackageVersion Include="Avalonia.Desktop" Version="11.3.23" />
-    <PackageVersion Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
-    <!-- ReactiveUI.Avalonia replaces the deprecated Avalonia.ReactiveUI; 11.3.x targets Avalonia 11 -->
-    <PackageVersion Include="ReactiveUI.Avalonia" Version="11.3.8" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.3.23" />
-    <PackageVersion Include="Avalonia.Fonts.Inter" Version="11.3.23" />
-    <PackageVersion Include="Avalonia.Diagnostics" Version="11.3.23" />
+    <!-- Avalonia 12: Avalonia.* move together. Xaml.Behaviors.Interactions 12.2.0 needs Avalonia >= 12.2.0. -->
+    <PackageVersion Include="Avalonia" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <!-- DataGrid ships separately and lags a minor behind; 12.1.2 needs Avalonia >= 12.1.0 -->
+    <PackageVersion Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <!-- ReactiveUI 28 runs on its own ReactiveUI.Primitives. The ".Reactive" flavour keeps the System.Reactive types
+         (Unit, IScheduler, Subject<T>) the app is written with; the lean flavour would mean rewriting every
+         observable for RxVoid/ISequencer/Signal<T>, which only pays off for AOT (not used here).
+         ReactiveUI.Avalonia.Reactive 12.1.9 needs Avalonia >= 12.1.6, ReactiveUI.Reactive 28.0.0, Splat 22.0.1.
+         Avalonia.Diagnostics no longer exists in Avalonia 12 (replaced by the Avalonia Plus Dev Tools); the app
+         never attached it, so there is no replacement. -->
+    <PackageVersion Include="ReactiveUI.Avalonia.Reactive" Version="12.1.9" />
     <!-- Xaml.Behaviors.Interactions replaces Avalonia.Xaml.Interactions (renamed upstream); the Xaml.Behaviors.Avalonia meta-package is not needed -->
-    <PackageVersion Include="Xaml.Behaviors.Interactions" Version="11.3.9.6" />
+    <PackageVersion Include="Xaml.Behaviors.Interactions" Version="12.2.0" />
     <PackageVersion Include="FluentFTP" Version="55.1.0" />
     <!-- Entity Framework Core -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
@@ -23,9 +29,11 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <!-- Logging: LogLevel is used by StaticFileLogger -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
-    <!-- Reactive Extensions - MUST match ReactiveUI.Avalonia 11.3.8 requirements (ReactiveUI 22.2.1, Splat 17.1.1) -->
-    <PackageVersion Include="ReactiveUI" Version="22.2.1" />
-    <PackageVersion Include="Splat" Version="17.1.1" />
+    <!-- Reactive Extensions - MUST match ReactiveUI.Avalonia.Reactive 12.1.9 requirements
+         (ReactiveUI.Reactive 28.0.0, Splat 22.0.1); System.Reactive 7.0.0 is what ReactiveUI.Reactive 28.0.0 needs -->
+    <PackageVersion Include="ReactiveUI.Reactive" Version="28.0.0" />
+    <PackageVersion Include="Splat" Version="22.0.1" />
+    <PackageVersion Include="System.Reactive" Version="7.0.0" />
     <!-- Networking -->
     <PackageVersion Include="managedwifi" Version="1.1.0" />
     <!-- Code Analysis -->

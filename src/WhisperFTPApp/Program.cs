@@ -1,7 +1,9 @@
 ﻿using System.Reactive;
 using Avalonia;
 using ReactiveUI;
-using ReactiveUI.Avalonia;
+using ReactiveUI.Binding.Reactive;
+using ReactiveUI.Reactive;
+using ReactiveUI.Avalonia.Reactive;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Services;
 
@@ -42,7 +44,15 @@ internal static class Program
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace()
-            .UseReactiveUI();
+            .UseReactiveUI(rxui => rxui.WithExceptionHandler(ReactiveErrorHandler));
+
+    // ReactiveUI's default handler breaks into the debugger and throws, which kills the app. Commands handle their
+    // expected errors themselves, so anything arriving here is a bug: log it and keep the app running.
+    private static readonly IObserver<Exception> ReactiveErrorHandler = Observer.Create<Exception>(exception =>
+    {
+        StaticFileLogger.LogException(exception, "Unhandled exception in a ReactiveUI command or subscription");
+        StaticFileLogger.Flush();
+    });
 
     // Without these, a crash leaves no trace: the log is written in batches once a second.
     private static void RegisterGlobalExceptionHandlers()
@@ -66,13 +76,5 @@ internal static class Program
             StaticFileLogger.LogException(e.Exception, "Unobserved task exception");
             e.SetObserved();
         };
-
-        // ReactiveUI's default handler rethrows on the UI thread and kills the app. Commands handle their
-        // expected errors themselves, so anything arriving here is a bug: log it and keep the app running.
-        RxApp.DefaultExceptionHandler = Observer.Create<Exception>(exception =>
-        {
-            StaticFileLogger.LogException(exception, "Unhandled exception in a ReactiveUI command or subscription");
-            StaticFileLogger.Flush();
-        });
     }
 }

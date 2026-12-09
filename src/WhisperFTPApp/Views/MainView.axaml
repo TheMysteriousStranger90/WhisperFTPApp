@@ -35,13 +35,13 @@
         <Border Classes="panel" DockPanel.Dock="Top" Padding="12" Margin="0,0,0,16">
             <StackPanel Spacing="6">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBox Width="240" Watermark="{DynamicResource FtpAddressWatermark}"
+                    <TextBox Width="240" PlaceholderText="{DynamicResource FtpAddressWatermark}"
                              Text="{Binding Connection.FtpAddress}" />
-                    <TextBox Width="130" Watermark="{DynamicResource Username}"
+                    <TextBox Width="130" PlaceholderText="{DynamicResource Username}"
                              Text="{Binding Connection.Username}" />
-                    <TextBox Width="130" Watermark="{DynamicResource Password}" PasswordChar="•"
+                    <TextBox Width="130" PlaceholderText="{DynamicResource Password}" PasswordChar="•"
                              Text="{Binding Connection.Password}" />
-                    <TextBox Width="55" Watermark="{DynamicResource Port}"
+                    <TextBox Width="55" PlaceholderText="{DynamicResource Port}"
                              Text="{Binding Connection.Port}" />
                     <Button Command="{Binding Connection.ConnectCommand}"
                             IsEnabled="{Binding !Connection.IsConnected}" Padding="10,6">

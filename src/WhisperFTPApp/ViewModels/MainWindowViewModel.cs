@@ -2,6 +2,8 @@
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using ReactiveUI;
+using ReactiveUI.Binding.Reactive;
+using ReactiveUI.Reactive;
 using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Services.Interfaces;
 
@@ -45,7 +47,7 @@ internal sealed class MainWindowViewModel : ReactiveObject, IDisposable
         _backgroundPath = backgroundService.CurrentBackground;
         // BackgroundService publishes from a thread-pool thread; Window.Background is bound to BackgroundPath.
         _subscriptions.Add(backgroundService.BackgroundChanged
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .ObserveOn(RxSchedulers.MainThreadScheduler)
             .Subscribe(path => BackgroundPath = path));
     }
 

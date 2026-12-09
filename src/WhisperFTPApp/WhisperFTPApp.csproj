@@ -66,10 +66,9 @@
         <PackageReference Include="Avalonia"/>
         <PackageReference Include="Avalonia.Desktop"/>
         <PackageReference Include="Avalonia.Controls.DataGrid"/>
-        <PackageReference Include="ReactiveUI.Avalonia"/>
+        <PackageReference Include="ReactiveUI.Avalonia.Reactive"/>
         <PackageReference Include="Avalonia.Themes.Fluent"/>
         <PackageReference Include="Avalonia.Fonts.Inter"/>
-        <PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Diagnostics"/>
         <PackageReference Include="Xaml.Behaviors.Interactions"/>
 
         <!-- FTP Client -->
@@ -87,7 +86,8 @@
         <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
 
         <!-- Reactive Extensions -->
-        <PackageReference Include="ReactiveUI"/>
+        <PackageReference Include="ReactiveUI.Reactive"/>
+        <PackageReference Include="System.Reactive"/>
         <PackageReference Include="Splat"/>
 
         <!-- Networking -->

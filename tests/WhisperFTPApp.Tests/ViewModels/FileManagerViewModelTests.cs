@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Reactive.Linq;
+using System.Reactive.Threading.Tasks;
 using WhisperFTPApp.Assets;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
@@ -146,7 +147,10 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
         // Assert
         Assert.Equal(["/a.txt"], _ftp.Uploaded);
         Assert.Contains(GetString("TransferCancelled"), statusMessages);
-        Assert.False(await _viewModel.CancelTransferCommand.CanExecute.FirstAsync());
+        // ReactiveUI 28 delivers IsExecuting through its scheduler, so the command may become unavailable a moment
+        // after Execute completes: wait for it rather than reading the first value.
+        await _viewModel.CancelTransferCommand.CanExecute.FirstAsync(canCancel => !canCancel)
+            .ToTask(CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), CancellationToken);
     }
 
     private void SelectRemote(string name)

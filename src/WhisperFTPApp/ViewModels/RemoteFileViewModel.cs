@@ -2,6 +2,8 @@
 using System.Reactive;
 using System.Reactive.Disposables;
 using ReactiveUI;
+using ReactiveUI.Binding.Reactive;
+using ReactiveUI.Reactive;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Extensions;

@@ -4,6 +4,8 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using ReactiveUI;
+using ReactiveUI.Binding.Reactive;
+using ReactiveUI.Reactive;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Models;
@@ -43,7 +45,7 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
 
         // The status bar shows the latest message reported anywhere in the app (settings included).
         _statusMessage = status.Messages
-            .ObserveOn(RxApp.MainThreadScheduler)
+            .ObserveOn(RxSchedulers.MainThreadScheduler)
             .ToProperty(this, x => x.StatusMessage, string.Empty);
         // File operations use the settings the session was opened with, not whatever the fields hold now.
         _remoteFileViewModel = new RemoteFileViewModel(ftpService, GetActiveConfiguration, status, localizer);

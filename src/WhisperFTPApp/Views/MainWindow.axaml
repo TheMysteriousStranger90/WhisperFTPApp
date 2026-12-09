@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:WhisperFTPApp.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -14,11 +14,8 @@
         MinHeight="768"
         WindowStartupLocation="CenterScreen"
         Opacity="0.9"
+        Background="{Binding BackgroundPath, Converter={x:Static global:WindowBackgroundConverter.Instance}}"
         Title="AzioWhisper FTP">
-
-    <Window.Background>
-        <CompiledBinding Path="BackgroundPath" Converter="{x:Static global:WindowBackgroundConverter.Instance}" />
-    </Window.Background>
 
     <Window.Styles>
         <StyleInclude Source="/Styles/Styles.axaml" />

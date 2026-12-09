@@ -5,6 +5,8 @@ using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using ReactiveUI;
+using ReactiveUI.Binding.Reactive;
+using ReactiveUI.Reactive;
 using WhisperFTPApp.Enums;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Extensions;
@@ -42,7 +44,7 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     private readonly ILocalizer _localizer;
 
     public ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, TimeProvider timeProvider)
-        : this(wifiScanner, localizer, timeProvider, RxApp.MainThreadScheduler)
+        : this(wifiScanner, localizer, timeProvider, RxSchedulers.MainThreadScheduler)
     {
     }
 

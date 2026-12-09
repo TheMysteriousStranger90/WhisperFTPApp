@@ -1,5 +1,7 @@
 ﻿using FluentFTP.Exceptions;
 using ReactiveUI;
+using ReactiveUI.Binding.Reactive;
+using ReactiveUI.Reactive;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Helpers;

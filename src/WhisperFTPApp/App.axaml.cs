@@ -1,7 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
 using Microsoft.Extensions.DependencyInjection;
 using WhisperFTPApp.Extensions;
@@ -23,7 +22,6 @@ internal sealed partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        DisableAvaloniaDataAnnotationValidation();
 
         var collection = new ServiceCollection();
         collection.AddCommonServices();
@@ -47,20 +45,6 @@ internal sealed partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
-    }
-
-    // Avoid duplicate validation from both Avalonia and the view models:
-    // remove only the DataAnnotations plugin instead of whatever happens to sit at index 0.
-    private static void DisableAvaloniaDataAnnotationValidation()
-    {
-        var pluginsToRemove = BindingPlugins.DataValidators
-            .OfType<DataAnnotationsValidationPlugin>()
-            .ToArray();
-
-        foreach (var plugin in pluginsToRemove)
-        {
-            BindingPlugins.DataValidators.Remove(plugin);
-        }
     }
 
     // async void is acceptable here: this is an event handler and it handles every exception itself.
