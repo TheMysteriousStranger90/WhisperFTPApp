@@ -92,7 +92,7 @@ internal sealed class SettingsWindowViewModel : ReactiveObject
     {
         try
         {
-            await _backgroundService.ChangeBackgroundAsync(path).ConfigureAwait(false);
+            await _backgroundService.ChangeBackgroundAsync(path);
         }
         catch (Exception ex)
         {
@@ -104,7 +104,7 @@ internal sealed class SettingsWindowViewModel : ReactiveObject
     {
         try
         {
-            await _settingsService.SaveLanguageSettingAsync(language).ConfigureAwait(false);
+            await _settingsService.SaveLanguageSettingAsync(language);
         }
         catch (Exception ex)
         {

@@ -1,8 +1,11 @@
 ﻿using System.ComponentModel;
 using System.Globalization;
+using System.Collections.Specialized;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using NativeWifi;
 using WhisperFTPApp.Assets;
+using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
 using WhisperFTPApp.ViewModels;
 
@@ -47,5 +50,79 @@ public sealed class ScanWindowViewModelTests
 
         // Assert: a missing ru-RU entry would silently fall back to the English text
         Assert.NotEqual(english, russian);
+    }
+
+    [Fact]
+    public async Task ScannerEvents_RaisedOnABackgroundThread_UpdateTheCollectionsOnTheUiThread()
+    {
+        // Arrange: a dedicated thread plays the UI thread
+        using var uiScheduler = new EventLoopScheduler();
+        var uiThreadId = await RunOnAsync(uiScheduler, () => Environment.CurrentManagedThreadId);
+        var scanner = new FakeWifiScanner();
+        using var viewModel = new ScanWindowViewModel(scanner, uiScheduler);
+        var changedOnThread = new TaskCompletionSource<int>();
+        viewModel.Networks.CollectionChanged += (_, _) => changedOnThread.TrySetResult(Environment.CurrentManagedThreadId);
+
+        // Act: the real scanner raises its events from thread-pool threads
+        var raisedOnThread = await Task.Run(() =>
+        {
+            scanner.RaiseNetworkFound(FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55"));
+            return Environment.CurrentManagedThreadId;
+        }, TestContext.Current.CancellationToken);
+
+        // Assert
+        var collectionThreadId = await changedOnThread.Task.WaitAsync(TimeSpan.FromSeconds(5),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(uiThreadId, collectionThreadId);
+        Assert.NotEqual(raisedOnThread, collectionThreadId);
+    }
+
+    [Fact]
+    public async Task ScannerEvents_UpdateNetworksServersAndCounters()
+    {
+        // Arrange
+        using var uiScheduler = new EventLoopScheduler();
+        var scanner = new FakeWifiScanner();
+        using var viewModel = new ScanWindowViewModel(scanner, uiScheduler);
+        var network = FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55");
+
+        // Act
+        scanner.RaiseNetworkFound(network);
+        scanner.RaiseNetworkFound(network); // the same BSSID again replaces, never duplicates
+        scanner.RaiseNetworkConnected(network);
+        scanner.RaiseFtpServerFound(network, new FtpServerInfo { IpAddress = "192.168.1.10", Port = 21 });
+        await RunOnAsync(uiScheduler, () => 0); // everything queued before has been handled
+
+        // Assert
+        Assert.Single(viewModel.Networks);
+        Assert.Single(viewModel.ConnectedNetworks);
+        Assert.Equal("192.168.1.10", Assert.Single(viewModel.FtpServers).IpAddress);
+        Assert.Equal(1, viewModel.FoundNetworksCount);
+        Assert.Equal(1, viewModel.FoundFtpServersCount);
+    }
+
+    [Fact]
+    public async Task Dispose_UnsubscribesFromTheScanner()
+    {
+        // Arrange
+        using var uiScheduler = new EventLoopScheduler();
+        var scanner = new FakeWifiScanner();
+        var viewModel = new ScanWindowViewModel(scanner, uiScheduler);
+
+        // Act
+        viewModel.Dispose();
+        scanner.RaiseNetworkFound(FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55"));
+        await RunOnAsync(uiScheduler, () => 0);
+
+        // Assert: the singleton scanner no longer keeps the view model alive
+        Assert.Equal(0, scanner.SubscriberCount);
+        Assert.Empty(viewModel.Networks);
+    }
+
+    private static Task<T> RunOnAsync<T>(IScheduler scheduler, Func<T> action)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        scheduler.Schedule(() => completion.SetResult(action()));
+        return completion.Task;
     }
 }

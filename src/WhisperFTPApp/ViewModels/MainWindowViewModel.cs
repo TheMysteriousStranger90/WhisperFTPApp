@@ -1,4 +1,5 @@
 ﻿using System.Reactive;
+using System.Reactive.Linq;
 using Avalonia.Controls;
 using ReactiveUI;
 using WhisperFTPApp.Models;
@@ -22,6 +23,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private readonly Control _scanView;
     private string _backgroundPath = string.Empty;
     private string _statusMessage = string.Empty;
+    private readonly IDisposable _backgroundSubscription;
 
     public MainWindowViewModel(
         IFtpService ftpService,
@@ -48,7 +50,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         _connectionViewModel.ConnectionEstablished += async (_, _) =>
         {
             _remoteFileViewModel.ClearItems();
-            await _remoteFileViewModel.RefreshDirectoryAsync().ConfigureAwait(false);
+            await _remoteFileViewModel.RefreshDirectoryAsync();
         };
 
         _connectionViewModel.ConnectionLost += (_, _) => { _remoteFileViewModel.ClearItems(); };
@@ -91,7 +93,10 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         });
 
         BackgroundPath = backgroundService.CurrentBackground;
-        backgroundService.BackgroundChanged.Subscribe(path => BackgroundPath = path);
+        // BackgroundService publishes from a thread-pool thread; Window.Background is bound to BackgroundPath.
+        _backgroundSubscription = backgroundService.BackgroundChanged
+            .ObserveOn(RxApp.MainThreadScheduler)
+            .Subscribe(path => BackgroundPath = path);
     }
 
     public ConnectionViewModel Connection => _connectionViewModel;
@@ -223,6 +228,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _backgroundSubscription.Dispose();
         _connectionViewModel.Dispose();
         _localFileViewModel.Dispose();
         _remoteFileViewModel.Dispose();

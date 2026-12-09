@@ -1,11 +1,13 @@
 ﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Reactive;
+using System.Reactive.Concurrency;
+using System.Reactive.Disposables;
 using System.Reactive.Linq;
-using Avalonia.Threading;
 using ReactiveUI;
 using WhisperFTPApp.Enums;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
@@ -31,21 +33,34 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     private int _foundFtpServersCount;
     private string _scanMode = "Hybrid (Safe)";
 
-    private readonly EventHandler<NetworkFoundEventArgs> _networkFoundHandler;
-    private readonly EventHandler<NetworkConnectedEventArgs> _networkConnectedHandler;
-    private readonly EventHandler<FtpServerFoundEventArgs> _ftpServerFoundHandler;
+    // Scanner events subscriptions; disposing them also drops callbacks still queued for the UI thread.
+    private readonly CompositeDisposable _subscriptions = new();
 
     public ScanWindowViewModel(IWifiScannerService wifiScanner)
+        : this(wifiScanner, RxApp.MainThreadScheduler)
+    {
+    }
+
+    /// <param name="uiScheduler">Where scanner events are handled; the scanner raises them on background threads.</param>
+    internal ScanWindowViewModel(IWifiScannerService wifiScanner, IScheduler uiScheduler)
     {
         _wifiScanner = wifiScanner ?? throw new ArgumentNullException(nameof(wifiScanner));
 
-        _networkFoundHandler = (_, e) => OnNetworkFound(e);
-        _networkConnectedHandler = (_, e) => OnNetworkConnected(e);
-        _ftpServerFoundHandler = (_, e) => OnFtpServerFound(e);
-
-        _wifiScanner.NetworkFound += _networkFoundHandler;
-        _wifiScanner.NetworkConnected += _networkConnectedHandler;
-        _wifiScanner.FtpServerFound += _ftpServerFoundHandler;
+        // The scanner raises its events on background threads; bound collections may only change on the UI thread.
+        _subscriptions.Add(Observable
+            .FromEventPattern<NetworkFoundEventArgs>(h => wifiScanner.NetworkFound += h, h => wifiScanner.NetworkFound -= h)
+            .ObserveOn(uiScheduler)
+            .Subscribe(e => OnNetworkFound(e.EventArgs)));
+        _subscriptions.Add(Observable
+            .FromEventPattern<NetworkConnectedEventArgs>(
+                h => wifiScanner.NetworkConnected += h, h => wifiScanner.NetworkConnected -= h)
+            .ObserveOn(uiScheduler)
+            .Subscribe(e => OnNetworkConnected(e.EventArgs)));
+        _subscriptions.Add(Observable
+            .FromEventPattern<FtpServerFoundEventArgs>(
+                h => wifiScanner.FtpServerFound += h, h => wifiScanner.FtpServerFound -= h)
+            .ObserveOn(uiScheduler)
+            .Subscribe(e => OnFtpServerFound(e.EventArgs)));
 
         StartScanCommand = ReactiveCommand.CreateFromTask(
             StartScanAsync,
@@ -159,7 +174,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
             if (_cts is { Token.IsCancellationRequested: false })
             {
-                await UpdateFinalStatusAsync();
+                UpdateFinalStatus();
             }
         }
         catch (OperationCanceledException)
@@ -193,20 +208,18 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         FoundFtpServersCount = 0;
     }
 
-    private async Task UpdateFinalStatusAsync()
+    // Runs on the UI thread (StartScanAsync awaits without ConfigureAwait(false)).
+    private void UpdateFinalStatus()
     {
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var openNetworks = Networks.Count(n => n.SecurityType == "IEEE80211_Open");
-            var requiresConnection = Networks.Count(n => n.ScanStatus == FtpScanStatus.RequiresConnection);
+        var openNetworks = Networks.Count(n => n.SecurityType == "IEEE80211_Open");
+        var requiresConnection = Networks.Count(n => n.ScanStatus == FtpScanStatus.RequiresConnection);
 
-            StatusMessage = $"Hybrid scan complete!\n" +
-                            $"━━━━━━━━━━━━━━━━━━━━\n" +
-                            $"Networks found: {Networks.Count} (Open: {openNetworks})\n" +
-                            $"FTP servers: {FtpServers.Count}\n" +
-                            $"Require connection: {requiresConnection}\n" +
-                            $"Your connection: stable";
-        });
+        StatusMessage = $"Hybrid scan complete!\n" +
+                        $"━━━━━━━━━━━━━━━━━━━━\n" +
+                        $"Networks found: {Networks.Count} (Open: {openNetworks})\n" +
+                        $"FTP servers: {FtpServers.Count}\n" +
+                        $"Require connection: {requiresConnection}\n" +
+                        $"Your connection: stable";
     }
 
     private void StopScan()
@@ -278,105 +291,20 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     {
         try
         {
-            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-            var filename = $"wifi_hybrid_scan_{timestamp}.txt";
+            var generatedAt = DateTime.Now;
+            var filename = $"wifi_hybrid_scan_{generatedAt.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.txt";
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), filename);
 
-            await using var writer = new StreamWriter(path);
-
-            await WriteHeaderAsync(writer).ConfigureAwait(false);
-            await WriteStatisticsAsync(writer).ConfigureAwait(false);
-            await WriteFtpServersAsync(writer).ConfigureAwait(false);
-            await WriteNetworksAsync(writer).ConfigureAwait(false);
+            // Snapshot on the UI thread: the scan keeps adding to the live collections while the file is written.
+            await ScanResultsExporter.WriteAsync(path, [.. Networks], [.. FtpServers], generatedAt, cancellationToken);
 
             StatusMessage = $"Results exported to Desktop:\n{filename}";
             StaticFileLogger.LogInformation($"Scan results exported to {path}");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             StatusMessage = $"Export failed: {ex.Message}";
             StaticFileLogger.LogError($"Export error: {ex.Message}");
-        }
-    }
-
-    private static async Task WriteHeaderAsync(StreamWriter writer)
-    {
-        await writer.WriteLineAsync("WiFi HYBRID Scan Results").ConfigureAwait(false);
-        await writer.WriteLineAsync($"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}").ConfigureAwait(false);
-        await writer.WriteLineAsync(new string('=', 70)).ConfigureAwait(false);
-        await writer.WriteLineAsync().ConfigureAwait(false);
-        await writer.WriteLineAsync("SCAN MODE: HYBRID (SMART CACHE)").ConfigureAwait(false);
-        await writer.WriteLineAsync("• WiFi networks: Passive discovery").ConfigureAwait(false);
-        await writer.WriteLineAsync("• FTP scanning: Active (current network only)").ConfigureAwait(false);
-        await writer.WriteLineAsync("• Cache: Prevents redundant scans of same networks").ConfigureAwait(false);
-        await writer.WriteLineAsync("• Connection: Remained stable throughout scan").ConfigureAwait(false);
-        await writer.WriteLineAsync().ConfigureAwait(false);
-    }
-
-    private async Task WriteStatisticsAsync(StreamWriter writer)
-    {
-        await writer.WriteLineAsync(new string('=', 70)).ConfigureAwait(false);
-        await writer.WriteLineAsync("STATISTICS:").ConfigureAwait(false);
-        await writer.WriteLineAsync(new string('-', 70)).ConfigureAwait(false);
-        await writer.WriteLineAsync($"Total Networks Found: {Networks.Count}").ConfigureAwait(false);
-        await writer.WriteLineAsync($"Open Networks: {Networks.Count(n => n.SecurityType == "IEEE80211_Open")}")
-            .ConfigureAwait(false);
-        await writer.WriteLineAsync($"FTP Servers Found: {FtpServers.Count}").ConfigureAwait(false);
-        await writer.WriteLineAsync(
-                $"Networks Requiring Connection: {Networks.Count(n => n.ScanStatus == FtpScanStatus.RequiresConnection)}")
-            .ConfigureAwait(false);
-        await writer.WriteLineAsync().ConfigureAwait(false);
-    }
-
-    private async Task WriteFtpServersAsync(StreamWriter writer)
-    {
-        if (FtpServers.Count == 0) return;
-
-        await writer.WriteLineAsync(new string('=', 70)).ConfigureAwait(false);
-        await writer.WriteLineAsync("FTP SERVERS FOUND (CURRENT NETWORK):").ConfigureAwait(false);
-        await writer.WriteLineAsync(new string('-', 70)).ConfigureAwait(false);
-
-        foreach (var server in FtpServers)
-        {
-            await writer.WriteLineAsync($"Server: {server.IpAddress}:{server.Port}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Type: {server.ServerType}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Anonymous Access: {server.IsAnonymousAllowed}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  SSL Support: {server.SupportsSSL}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Response Time: {server.ResponseTime.TotalMilliseconds:F0}ms")
-                .ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Banner: {server.ServerBanner}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Discovered: {server.DiscoveredAt:HH:mm:ss}").ConfigureAwait(false);
-            await writer.WriteLineAsync().ConfigureAwait(false);
-        }
-    }
-
-    private async Task WriteNetworksAsync(StreamWriter writer)
-    {
-        await writer.WriteLineAsync(new string('=', 70)).ConfigureAwait(false);
-        await writer.WriteLineAsync("ALL DISCOVERED NETWORKS:").ConfigureAwait(false);
-        await writer.WriteLineAsync(new string('-', 70)).ConfigureAwait(false);
-
-        foreach (var network in Networks.OrderByDescending(n => n.SignalStrength))
-        {
-            await writer.WriteLineAsync($"SSID: {network.SSID}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  BSSID: {network.BSSID}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Signal Strength: {network.SignalStrength} dBm").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Channel: {network.Channel}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  Security: {network.SecurityType}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"  FTP Scan Status: {network.ScanStatus}").ConfigureAwait(false);
-
-            if (network.HasOpenFtp)
-            {
-                await writer.WriteLineAsync($"  FTP Server: {network.FtpServerAddress}").ConfigureAwait(false);
-                await writer.WriteLineAsync($"  FTP Type: {network.FtpServerType}").ConfigureAwait(false);
-            }
-
-            if (network.IsConnected)
-            {
-                await writer.WriteLineAsync("  >>> CURRENT CONNECTION <<<").ConfigureAwait(false);
-            }
-
-            await writer.WriteLineAsync().ConfigureAwait(false);
         }
     }
 
@@ -386,10 +314,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
         ClearCollections();
 
-        if (_wifiScanner is WifiScannerService service)
-        {
-            service.ClearScanCache();
-        }
+        _wifiScanner.ClearScanCache();
 
         StatusMessage = "Results and cache cleared. Ready for new scan.";
     }
@@ -403,24 +328,19 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
     private void OnNetworkFound(NetworkFoundEventArgs e)
     {
-        if (_disposed) return;
-
-        Dispatcher.UIThread.InvokeAsync(() =>
+        var existing = Networks.FirstOrDefault(n => n.BSSID == e.Network.BSSID);
+        if (existing != null)
         {
-            var existing = Networks.FirstOrDefault(n => n.BSSID == e.Network.BSSID);
-            if (existing != null)
-            {
-                var index = Networks.IndexOf(existing);
-                Networks[index] = e.Network;
-            }
-            else
-            {
-                Networks.Add(e.Network);
-                FoundNetworksCount = Networks.Count;
-            }
+            var index = Networks.IndexOf(existing);
+            Networks[index] = e.Network;
+        }
+        else
+        {
+            Networks.Add(e.Network);
+            FoundNetworksCount = Networks.Count;
+        }
 
-            UpdateScanningStatus(e.Network);
-        });
+        UpdateScanningStatus(e.Network);
     }
 
     private void UpdateScanningStatus(WifiNetwork network)
@@ -441,50 +361,40 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
     private void OnNetworkConnected(NetworkConnectedEventArgs e)
     {
-        if (_disposed) return;
-
-        Dispatcher.UIThread.InvokeAsync(() =>
+        var existing = ConnectedNetworks.FirstOrDefault(n => n.BSSID == e.Network.BSSID);
+        if (existing == null)
         {
-            var existing = ConnectedNetworks.FirstOrDefault(n => n.BSSID == e.Network.BSSID);
-            if (existing == null)
-            {
-                ConnectedNetworks.Add(e.Network);
-                StaticFileLogger.LogInformation($"Added current network to ConnectedNetworks: {e.Network.SSID}");
-            }
-            else
-            {
-                var index = ConnectedNetworks.IndexOf(existing);
-                ConnectedNetworks[index] = e.Network;
-                StaticFileLogger.LogInformation($"Updated current network in ConnectedNetworks: {e.Network.SSID}");
-            }
-        });
+            ConnectedNetworks.Add(e.Network);
+            StaticFileLogger.LogInformation($"Added current network to ConnectedNetworks: {e.Network.SSID}");
+        }
+        else
+        {
+            var index = ConnectedNetworks.IndexOf(existing);
+            ConnectedNetworks[index] = e.Network;
+            StaticFileLogger.LogInformation($"Updated current network in ConnectedNetworks: {e.Network.SSID}");
+        }
     }
 
     private void OnFtpServerFound(FtpServerFoundEventArgs e)
     {
-        if (_disposed) return;
+        var existing = FtpServers.FirstOrDefault(s =>
+            s.IpAddress == e.ServerInfo.IpAddress && s.Port == e.ServerInfo.Port);
 
-        Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            var existing = FtpServers.FirstOrDefault(s =>
-                s.IpAddress == e.ServerInfo.IpAddress && s.Port == e.ServerInfo.Port);
+        if (existing != null) return;
 
-            if (existing != null) return;
+        FtpServers.Add(e.ServerInfo);
+        FoundFtpServersCount = FtpServers.Count;
+        ScannedHostsCount++;
+        ScanProgress = Math.Min((double)ScannedHostsCount / 254 * 100, 100);
 
-            FtpServers.Add(e.ServerInfo);
-            FoundFtpServersCount = FtpServers.Count;
-            ScannedHostsCount++;
-            ScanProgress = Math.Min((double)ScannedHostsCount / 254 * 100, 100);
-
-            var anonymousText = e.ServerInfo.IsAnonymousAllowed ? "Anonymous" : "Auth required";
-            StatusMessage = $"FTP SERVER FOUND!\n" +
-                            $"━━━━━━━━━━━━━━━━━━━━\n" +
-                            $"{e.ServerInfo.IpAddress}:{e.ServerInfo.Port}\n" +
-                            $"{e.ServerInfo.ServerType}\n" +
-                            $"{anonymousText}\n" +
-                            $"{e.ServerInfo.ResponseTime.TotalMilliseconds:F0}ms\n" +
-                            $"Scanned: {ScannedHostsCount}/254 hosts";
-        });
+        var anonymousText = e.ServerInfo.IsAnonymousAllowed ? "Anonymous" : "Auth required";
+        StatusMessage = $"FTP SERVER FOUND!\n" +
+                        $"━━━━━━━━━━━━━━━━━━━━\n" +
+                        $"{e.ServerInfo.IpAddress}:{e.ServerInfo.Port}\n" +
+                        $"{e.ServerInfo.ServerType}\n" +
+                        $"{anonymousText}\n" +
+                        $"{e.ServerInfo.ResponseTime.TotalMilliseconds:F0}ms\n" +
+                        $"Scanned: {ScannedHostsCount}/254 hosts";
     }
 
     public void Dispose()
@@ -499,9 +409,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
         if (disposing)
         {
-            _wifiScanner.NetworkFound -= _networkFoundHandler;
-            _wifiScanner.NetworkConnected -= _networkConnectedHandler;
-            _wifiScanner.FtpServerFound -= _ftpServerFoundHandler;
+            _subscriptions.Dispose();
 
             StopScan();
 

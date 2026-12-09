@@ -144,7 +144,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         {
             var selectedPath = folders[0].Path.LocalPath;
             LocalCurrentPath = selectedPath;
-            await RefreshLocalFilesAsync(cancellationToken).ConfigureAwait(false);
+            await RefreshLocalFilesAsync(cancellationToken);
         }
     }
 

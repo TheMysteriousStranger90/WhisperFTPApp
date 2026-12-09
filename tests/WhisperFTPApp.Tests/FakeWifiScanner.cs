@@ -1,0 +1,49 @@
+﻿using WhisperFTPApp.Events;
+using WhisperFTPApp.Models;
+using WhisperFTPApp.Services.Interfaces;
+
+namespace WhisperFTPApp.Tests;
+
+/// <summary>
+/// Stands in for the Wi-Fi hardware boundary: tests raise the scanner's events themselves, from any thread.
+/// </summary>
+internal sealed class FakeWifiScanner : IWifiScannerService
+{
+    public event EventHandler<NetworkFoundEventArgs>? NetworkFound;
+    public event EventHandler<NetworkConnectedEventArgs>? NetworkConnected;
+    public event EventHandler<FtpServerFoundEventArgs>? FtpServerFound;
+
+    public int SubscriberCount =>
+        (NetworkFound?.GetInvocationList().Length ?? 0)
+        + (NetworkConnected?.GetInvocationList().Length ?? 0)
+        + (FtpServerFound?.GetInvocationList().Length ?? 0);
+
+    public void RaiseNetworkFound(WifiNetwork network) => NetworkFound?.Invoke(this, new NetworkFoundEventArgs(network));
+
+    public void RaiseNetworkConnected(WifiNetwork network) =>
+        NetworkConnected?.Invoke(this, new NetworkConnectedEventArgs(network));
+
+    public void RaiseFtpServerFound(WifiNetwork network, FtpServerInfo server) =>
+        FtpServerFound?.Invoke(this, new FtpServerFoundEventArgs(network, server));
+
+    public Task<List<WifiNetwork>> ScanNetworksAsync(CancellationToken token) => Task.FromResult(new List<WifiNetwork>());
+
+    public Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
+
+    public void StopScan()
+    {
+    }
+
+    public void ClearScanCache()
+    {
+    }
+
+    public static WifiNetwork CreateNetwork(string ssid, string bssid) => new()
+    {
+        SSID = ssid,
+        BSSID = bssid,
+        SecurityType = "WPA2",
+        IpAddress = "192.168.1.78",
+    };
+}
