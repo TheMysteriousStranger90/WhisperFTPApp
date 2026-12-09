@@ -224,6 +224,36 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     }
 
     [Fact]
+    public void CreateConfiguration_ForAnonymousWithoutPassword_SendsTheConventionalEmail()
+    {
+        // Arrange
+        using var viewModel = CreateViewModel();
+        viewModel.Username = "Anonymous";
+        viewModel.Password = string.Empty;
+
+        // Act
+        var configuration = viewModel.CreateConfiguration();
+
+        // Assert
+        Assert.Equal("anonymous", configuration.Username);
+        Assert.Equal("anonymous@example.com", configuration.Password);
+    }
+
+    [Fact]
+    public void CreateConfiguration_WithInvalidPort_ThrowsTheValidatorMessage()
+    {
+        // Arrange
+        using var viewModel = CreateViewModel();
+        viewModel.Port = "abc";
+
+        // Act
+        var error = Assert.Throws<InvalidOperationException>(() => viewModel.CreateConfiguration());
+
+        // Assert
+        Assert.Equal("Port must be between 1 and 65535", error.Message);
+    }
+
+    [Fact]
     public void CreateConfiguration_WithPortInTheAddress_UsesThatPort()
     {
         // Arrange

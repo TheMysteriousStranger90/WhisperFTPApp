@@ -67,6 +67,22 @@ public sealed class RemoteFileViewModelRefreshTests : IDisposable
     }
 
     [Fact]
+    public async Task RefreshDirectoryAsync_CountsOnlyFilesInTheStatistics()
+    {
+        // Arrange
+        _viewModel.CurrentDirectory = "/pub";
+        var refresh = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        _ftpService.SetListing("/pub", FakeFtpService.Folder("/pub", "photos"), FakeFtpService.File("/pub", "a.txt", 5));
+        await refresh.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        // Assert: "Files:" under the remote list used to include folders, unlike the local list
+        Assert.Equal(1, _viewModel.RemoteFileStats.TotalItems);
+        Assert.Equal(5, _viewModel.RemoteFileStats.TotalSize);
+    }
+
+    [Fact]
     public async Task RefreshDirectoryAsync_TwiceForTheSameFolder_DoesNotDuplicateItems()
     {
         // Arrange

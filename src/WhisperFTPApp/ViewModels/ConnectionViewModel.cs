@@ -212,27 +212,21 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 
     public FtpConfiguration CreateConfiguration()
     {
-        if (!int.TryParse(Port, out int portNumber))
-        {
-            throw new InvalidOperationException("Invalid port number");
-        }
-
-        var validation = FtpConnectionValidator.Validate(FtpAddress, Username, Password, portNumber);
-        if (!validation.IsValid)
+        var validation = FtpConnectionValidator.Validate(FtpAddress, Username, Password, Port);
+        if (!validation.IsValid || !ParsedFtpAddress.TryParse(FtpAddress, out var address))
         {
             throw new InvalidOperationException(validation.ErrorMessage);
         }
 
-        if (!ParsedFtpAddress.TryParse(FtpAddress, out var address))
-        {
-            throw new InvalidOperationException("Invalid FTP address format");
-        }
+        var portNumber = int.Parse(Port, NumberStyles.None, CultureInfo.InvariantCulture);
+        var anonymous = FtpConnectionValidator.IsAnonymous(Username);
 
         return new FtpConfiguration
         {
             FtpAddress = address.Host,
-            Username = Username,
-            Password = Password,
+            Username = anonymous ? AppConstants.AnonymousFtpUser : Username,
+            // Anonymous FTP sends an e-mail address as the password when the user left it empty.
+            Password = anonymous && string.IsNullOrEmpty(Password) ? AppConstants.AnonymousFtpEmail : Password,
             Port = address.ResolvePort(portNumber),
             Timeout = Timeout,
             ReadWriteTimeout = ReadWriteTimeout,
@@ -240,8 +234,6 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             EnableSsl = EnableSsl || address.TlsMode != FtpTlsMode.FromSettings,
             UseImplicitTls = address.TlsMode == FtpTlsMode.Implicit,
             UsePassive = UsePassive,
-            UseBinary = true,
-            KeepAlive = true,
             BufferSize = BufferSize,
             MaxRetries = MaxRetries,
             RetryDelay = RetryDelay,
@@ -407,7 +399,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             UsePassive = connection.UsePassive;
             AllowInvalidCertificates = connection.AllowInvalidCertificates;
 
-            if (string.IsNullOrEmpty(connection.Password))
+            if (string.IsNullOrEmpty(connection.Password) && !FtpConnectionValidator.IsAnonymous(connection.Username))
             {
                 // The saved password could not be decrypted (another Windows user or computer): ask for it.
                 StatusChanged?.Invoke(this,

@@ -19,11 +19,11 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     private DriveInfo? _selectedDrive;
     private string _localCurrentPath = string.Empty;
     private FileSystemItem? _selectedLocalItem;
-    private FileStats _localFileStats = new();
+    private FileStats _localFileStats = FileStats.Empty;
     private readonly ObservableCollection<FileSystemItem> _selectedLocalItems = new();
 
-    // The refresh in progress; a newer one cancels it so a slow folder cannot overwrite a newer listing.
-    private CancellationTokenSource? _refreshCancellation;
+    // A newer refresh cancels the one in progress, so a slow folder cannot overwrite a newer listing.
+    private readonly LatestOperation _refreshes = new();
     private readonly CompositeDisposable _subscriptions = new();
 
     public LocalFileViewModel()
@@ -92,7 +92,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     public FileStats LocalFileStats
     {
         get => _localFileStats;
-        set => this.RaiseAndSetIfChanged(ref _localFileStats, value);
+        private set => this.RaiseAndSetIfChanged(ref _localFileStats, value);
     }
 
     public ObservableCollection<FileSystemItem> SelectedLocalItems => _selectedLocalItems;
@@ -167,14 +167,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     public async Task RefreshLocalFilesAsync(CancellationToken cancellationToken = default)
     {
         var path = LocalCurrentPath;
-        var previous = _refreshCancellation;
-        var refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _refreshCancellation = refresh;
-
-        if (previous is not null)
-        {
-            await previous.CancelAsync();
-        }
+        var refresh = await _refreshes.BeginAsync(cancellationToken);
 
         try
         {
@@ -207,12 +200,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         }
         finally
         {
-            if (ReferenceEquals(_refreshCancellation, refresh))
-            {
-                _refreshCancellation = null;
-            }
-
-            refresh.Dispose();
+            _refreshes.End(refresh);
         }
     }
 
@@ -223,23 +211,12 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         SelectedLocalItem = null;
     }
 
-    private void UpdateLocalStats()
-    {
-        LocalFileStats = new FileStats
-        {
-            TotalItems = LocalItems.Count(x => !x.IsDirectory),
-            TotalSize = LocalItems.Where(x => !x.IsDirectory).Sum(f => f.Size),
-            SelectedItems = SelectedLocalItem != null ? 1 : 0,
-            SelectedSize = SelectedLocalItem?.Size ?? 0
-        };
-    }
+    private void UpdateLocalStats() => LocalFileStats = FileStats.From(LocalItems, SelectedLocalItem);
 
     public void Dispose()
     {
         _subscriptions.Dispose();
-        _refreshCancellation?.Cancel();
-        _refreshCancellation?.Dispose();
-        _refreshCancellation = null;
+        _refreshes.Dispose();
         NavigateLocalUpCommand.Dispose();
         RefreshLocalCommand.Dispose();
         NavigateToLocalDirectoryCommand.Dispose();

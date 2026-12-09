@@ -87,6 +87,44 @@ public sealed class FtpConnectionValidatorTests
         Assert.Equal("Invalid FTP address format", result.ErrorMessage);
     }
 
+    [Theory]
+    [InlineData("anonymous")]
+    [InlineData("Anonymous")]
+    public void Validate_AnonymousWithoutPassword_ReturnsSuccess(string username)
+    {
+        // Act
+        var result = FtpConnectionValidator.Validate("ftp.example.com", username, "", 21);
+
+        // Assert: RFC 1635 anonymous FTP needs no password; it used to be rejected
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_NamedUserWithoutPassword_ReturnsError()
+    {
+        // Act
+        var result = FtpConnectionValidator.Validate("ftp.example.com", "user", "", 21);
+
+        // Assert
+        Assert.False(result.IsValid);
+        Assert.Equal("Password is required", result.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("")]
+    [InlineData("-21")]
+    [InlineData("70000")]
+    public void Validate_WithPortTextThatIsNotAPort_ReturnsPortError(string port)
+    {
+        // Act
+        var result = FtpConnectionValidator.Validate("ftp.example.com", "user", "secret", port);
+
+        // Assert: the view model used to throw its own "Invalid port number" before validating
+        Assert.False(result.IsValid);
+        Assert.Equal("Port must be between 1 and 65535", result.ErrorMessage);
+    }
+
     [Fact]
     public void Validate_WithAnotherProtocol_ReturnsProtocolError()
     {

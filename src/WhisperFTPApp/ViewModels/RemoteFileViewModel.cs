@@ -5,6 +5,7 @@ using ReactiveUI;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Extensions;
+using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Models.Navigations;
@@ -18,13 +19,13 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     private readonly Func<FtpConfiguration> _configurationFactory;
     private readonly CompositeDisposable _subscriptions = new();
 
-    // The listing in progress; a newer refresh cancels it so two listings never fill the list together.
-    private CancellationTokenSource? _refreshCancellation;
+    // A newer refresh cancels the listing in progress, so two listings never fill the list together.
+    private readonly LatestOperation _refreshes = new();
 
     private readonly ObservableCollection<FileSystemItem> _ftpItems = new();
     private string _currentDirectory = "/";
     private FileSystemItem? _selectedFtpItem;
-    private FileStats _remoteFileStats = new();
+    private FileStats _remoteFileStats = FileStats.Empty;
     private bool _isTransferring;
     private double _transferProgress;
     private readonly ObservableCollection<BreadcrumbItem> _breadcrumbs = new();
@@ -70,7 +71,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     public FileStats RemoteFileStats
     {
         get => _remoteFileStats;
-        set => this.RaiseAndSetIfChanged(ref _remoteFileStats, value);
+        private set => this.RaiseAndSetIfChanged(ref _remoteFileStats, value);
     }
 
     public bool IsTransferring
@@ -105,14 +106,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     public async Task RefreshDirectoryAsync(CancellationToken cancellationToken = default)
     {
         var path = CurrentDirectory;
-        var previous = _refreshCancellation;
-        var refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _refreshCancellation = refresh;
-
-        if (previous is not null)
-        {
-            await previous.CancelAsync();
-        }
+        var refresh = await _refreshes.BeginAsync(cancellationToken);
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(refresh.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -158,14 +152,11 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         finally
         {
             // Only the latest refresh clears the busy flag; an older one finishing late must not.
-            if (ReferenceEquals(_refreshCancellation, refresh))
+            if (_refreshes.End(refresh))
             {
-                _refreshCancellation = null;
                 IsTransferring = false;
                 TransferProgress = 0;
             }
-
-            refresh.Dispose();
         }
     }
 
@@ -235,22 +226,11 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         SelectedFtpItem = null;
     }
 
-    private void UpdateRemoteStats()
-    {
-        RemoteFileStats = new FileStats
-        {
-            TotalItems = FtpItems.Count,
-            TotalSize = FtpItems.Sum(f => f.Size),
-            SelectedItems = SelectedFtpItem != null ? 1 : 0,
-            SelectedSize = SelectedFtpItem?.Size ?? 0
-        };
-    }
+    private void UpdateRemoteStats() => RemoteFileStats = FileStats.From(FtpItems, SelectedFtpItem);
 
     public void Dispose()
     {
-        _refreshCancellation?.Cancel();
-        _refreshCancellation?.Dispose();
-        _refreshCancellation = null;
+        _refreshes.Dispose();
         _subscriptions.Dispose();
         NavigateToPathCommand.Dispose();
         NavigateUpCommand.Dispose();
