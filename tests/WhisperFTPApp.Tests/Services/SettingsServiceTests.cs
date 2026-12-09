@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using WhisperFTPApp.Constants;
 using WhisperFTPApp.Data;
@@ -17,23 +18,28 @@ public sealed class SettingsServiceTests : IAsyncLifetime
 
     private readonly TempDirectory _directory = new();
     private readonly CredentialEncryptionService _encryption = new();
+    private readonly TestPathManager _pathManager;
     private IDbContextFactory<AppDbContext> _contextFactory = null!;
     private SettingsService _service = null!;
+
+    public SettingsServiceTests()
+    {
+        _pathManager = new TestPathManager(_directory.Path);
+    }
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
-        var pathManager = new TestPathManager(_directory.Path);
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite($"Data Source={pathManager.GetDatabasePath()}")
+            .UseSqlite($"Data Source={_pathManager.GetDatabasePath()}")
             .Options;
         _contextFactory = new PooledDbContextFactory<AppDbContext>(options);
 
         await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);
         await context.Database.MigrateAsync(CancellationToken);
 
-        _service = new SettingsService(_contextFactory, _encryption, pathManager);
+        _service = new SettingsService(_contextFactory, _encryption, _pathManager);
     }
 
     public ValueTask DisposeAsync()
@@ -222,6 +228,138 @@ public sealed class SettingsServiceTests : IAsyncLifetime
 
         // Assert
         Assert.Equal("ru-RU", await _service.LoadLanguageSettingAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task LoadConnectionsAsync_ReturnsTheDatabaseIds()
+    {
+        // Arrange
+        await _service.SaveConnectionsAsync([CreateConnection("Home NAS", "ftp://192.168.1.10", "admin", "secret")],
+            CancellationToken);
+
+        // Act
+        var loaded = await _service.LoadConnectionsAsync(CancellationToken);
+
+        // Assert: without the Id, deleting or updating cannot target the right row
+        Assert.True(Assert.Single(loaded).Id > 0);
+    }
+
+    [Fact]
+    public async Task SaveConnectionsAsync_ForAnAlreadySavedConnection_UpdatesTheRowInPlace()
+    {
+        // Arrange
+        await _service.SaveConnectionsAsync([CreateConnection("Home NAS", "ftp://192.168.1.10", "admin", "old")],
+            CancellationToken);
+        var saved = Assert.Single(await _service.LoadConnectionsAsync(CancellationToken));
+        saved.Password = "new";
+        saved.LastUsed = LastUsed.AddDays(1);
+
+        // Act
+        await _service.SaveConnectionsAsync([saved], CancellationToken);
+
+        // Assert: the old code deleted every row and inserted new ones, so Ids changed on every save
+        var reloaded = Assert.Single(await _service.LoadConnectionsAsync(CancellationToken));
+        Assert.Equal(saved.Id, reloaded.Id);
+        Assert.Equal("new", reloaded.Password);
+        Assert.Equal(LastUsed.AddDays(1), reloaded.LastUsed);
+    }
+
+    [Fact]
+    public async Task SaveConnectionsAsync_WithNewUnsavedEntryForSameServerAndUser_UpdatesTheExistingRow()
+    {
+        // Arrange: the view model builds a fresh entity (Id 0) after every successful connect
+        await _service.SaveConnectionsAsync([CreateConnection("Home NAS", "ftp://192.168.1.10", "admin", "old")],
+            CancellationToken);
+        var originalId = Assert.Single(await _service.LoadConnectionsAsync(CancellationToken)).Id;
+
+        // Act
+        await _service.SaveConnectionsAsync([CreateConnection("Home NAS", "FTP://192.168.1.10", "admin", "new")],
+            CancellationToken);
+
+        // Assert
+        var reloaded = Assert.Single(await _service.LoadConnectionsAsync(CancellationToken));
+        Assert.Equal(originalId, reloaded.Id);
+        Assert.Equal("new", reloaded.Password);
+    }
+
+    [Fact]
+    public async Task DeleteConnectionAsync_WithTwoAccountsOnTheSameServer_DeletesOnlyTheSelectedOne()
+    {
+        // Arrange
+        await _service.SaveConnectionsAsync(
+            [
+                CreateConnection("Admin", "ftp://192.168.1.10", "admin", "secret"),
+                CreateConnection("Guest", "ftp://192.168.1.10", "guest", "secret"),
+            ],
+            CancellationToken);
+        var guest = (await _service.LoadConnectionsAsync(CancellationToken)).Single(c => c.Username == "guest");
+
+        // Act
+        await _service.DeleteConnectionAsync(guest, CancellationToken);
+
+        // Assert: the old code deleted the first row with that address, which could be the wrong account
+        Assert.Equal("admin", Assert.Single(await _service.LoadConnectionsAsync(CancellationToken)).Username);
+    }
+
+    [Fact]
+    public async Task SaveLanguageAndBackground_AtTheSameTime_KeepsBothValues()
+    {
+        for (var round = 0; round < 20; round++)
+        {
+            // Arrange
+            var background = $"{AppConstants.AvaresPrefix}/Assets/Image ({(round % 4) + 1}).jpg";
+            var language = round % 2 == 0 ? "ru-RU" : "en";
+
+            // Act
+            await Task.WhenAll(
+                Task.Run(() => _service.SaveLanguageSettingAsync(language, CancellationToken), CancellationToken),
+                Task.Run(() => _service.SaveBackgroundSettingAsync(background, CancellationToken), CancellationToken));
+
+            // Assert: with separate locks for reading and writing, one save could overwrite the other
+            Assert.Equal(language, await _service.LoadLanguageSettingAsync(CancellationToken));
+            Assert.Equal(background, await _service.LoadBackgroundSettingAsync(CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task SaveLanguageSettingAsync_WritesValidJsonAndLeavesNoTemporaryFile()
+    {
+        // Act
+        await _service.SaveLanguageSettingAsync("ru-RU", CancellationToken);
+
+        // Assert
+        var settingsPath = _pathManager.GetSettingsFilePath();
+        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath, CancellationToken));
+        Assert.Equal("ru-RU", json.RootElement.GetProperty("Language").GetString());
+        Assert.False(File.Exists(settingsPath + ".tmp"));
+    }
+
+    [Fact]
+    public async Task LoadLanguageSettingAsync_WithDamagedSettingsFile_ReturnsTheDefaultLanguage()
+    {
+        // Arrange: e.g. a file truncated by a crash in an older version
+        await File.WriteAllTextAsync(_pathManager.GetSettingsFilePath(), """{"Language":"ru-""", CancellationToken);
+
+        // Act
+        var language = await _service.LoadLanguageSettingAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(AppConstants.DefaultLanguage, language);
+    }
+
+    [Fact]
+    public async Task LoadLanguageSettingAsync_WhenCancelled_ThrowsInsteadOfReturningDefaults()
+    {
+        // Arrange
+        await _service.SaveLanguageSettingAsync("ru-RU", CancellationToken);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => _service.LoadLanguageSettingAsync(cancellation.Token));
+
+        // Assert
+        Assert.IsType<OperationCanceledException>(exception, exactMatch: false);
     }
 
     private async Task InsertStoredConnectionAsync(string storedPassword)

@@ -8,89 +8,100 @@ using WhisperFTPApp.Services.Interfaces;
 
 namespace WhisperFTPApp.Services;
 
-internal sealed class SettingsService : ISettingsService, IDisposable
+/// <summary>
+/// Saved connections (SQLite, passwords encrypted here and only here) and UI settings (settings.json).
+/// </summary>
+internal sealed class SettingsService(
+    IDbContextFactory<AppDbContext> contextFactory,
+    ICredentialEncryption encryption,
+    IPathManager pathManager) : ISettingsService, IDisposable
 {
-    private readonly IDbContextFactory<AppDbContext> _contextFactory;
-    private readonly ICredentialEncryption _encryption;
-    private readonly string _settingsFilePath;
-    private readonly SemaphoreSlim _fileLock = new(1, 1);
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true
     };
 
-    public SettingsService(
-        IDbContextFactory<AppDbContext> contextFactory,
-        ICredentialEncryption encryption,
-        IPathManager pathManager)
-    {
-        _contextFactory = contextFactory;
-        _encryption = encryption;
-        _settingsFilePath = pathManager.GetSettingsFilePath();
-    }
+    private readonly string _settingsFilePath = pathManager.GetSettingsFilePath();
+
+    // Guards every read-modify-write of settings.json, so concurrent saves cannot overwrite each other.
+    private readonly SemaphoreSlim _fileLock = new(1, 1);
 
     // ── FTP Connections (Database) ──────────────────────────────────
 
+    /// <summary>
+    /// Makes the saved connections equal to <paramref name="connections"/>: existing rows are updated in place
+    /// (matched by Id, else by address and user name), new ones are added, and rows not in the list are removed.
+    /// </summary>
     public async Task SaveConnectionsAsync(IEnumerable<FtpConnectionEntity> connections,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connections);
 
-        var connectionsList = connections.ToList();
+        var incoming = connections.ToList();
 
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var transaction = await context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // Encrypt first: if DPAPI fails, nothing is written.
+        var encryptedPasswords = incoming.Select(c => encryption.Encrypt(c.Password)).ToList();
 
-        await using (transaction)
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        var existing = await context.FtpConnections.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var kept = new HashSet<FtpConnectionEntity>(ReferenceEqualityComparer.Instance);
+
+        for (var i = 0; i < incoming.Count; i++)
         {
-            try
+            var connection = incoming[i];
+            var entity = FindExisting(existing, kept, connection);
+            if (entity is null)
             {
-                StaticFileLogger.LogInformation($"Saving {connectionsList.Count} connections to database");
-
-                var existing = await context.FtpConnections.ToListAsync(cancellationToken).ConfigureAwait(false);
-                if (existing.Count != 0)
+                entity = new FtpConnectionEntity
                 {
-                    context.FtpConnections.RemoveRange(existing);
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                foreach (var connection in connectionsList)
-                {
-                    var newConnection = new FtpConnectionEntity
-                    {
-                        Name = connection.Name,
-                        Address = connection.Address,
-                        Username = connection.Username,
-                        Password = _encryption.Encrypt(connection.Password),
-                        LastUsed = connection.LastUsed
-                    };
-
-                    context.FtpConnections.Add(newConnection);
-                }
-
-                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
-                StaticFileLogger.LogInformation("Connections saved successfully");
+                    Name = connection.Name,
+                    Address = connection.Address,
+                    Username = connection.Username,
+                    Password = encryptedPasswords[i],
+                    LastUsed = connection.LastUsed
+                };
+                context.FtpConnections.Add(entity);
             }
-            catch (Exception ex)
+            else
             {
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                StaticFileLogger.LogError($"Database error: {ex.Message}");
-                throw;
+                entity.Name = connection.Name;
+                entity.Address = connection.Address;
+                entity.Username = connection.Username;
+                entity.Password = encryptedPasswords[i];
+                entity.LastUsed = connection.LastUsed;
             }
+
+            kept.Add(entity);
         }
+
+        context.FtpConnections.RemoveRange(existing.Where(e => !kept.Contains(e)));
+
+        // A single SaveChanges runs in one transaction: either all changes are stored or none.
+        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        StaticFileLogger.LogInformation($"Saved {incoming.Count} connections");
+    }
+
+    private static FtpConnectionEntity? FindExisting(List<FtpConnectionEntity> existing,
+        HashSet<FtpConnectionEntity> kept, FtpConnectionEntity connection)
+    {
+        var available = existing.Where(e => !kept.Contains(e)).ToList();
+
+        return (connection.Id > 0 ? available.Find(e => e.Id == connection.Id) : null)
+               ?? available.Find(e =>
+                   string.Equals(e.Address, connection.Address, StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(e.Username, connection.Username, StringComparison.Ordinal));
     }
 
     public async Task<List<FtpConnectionEntity>> LoadConnectionsAsync(CancellationToken cancellationToken = default)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
         var entities = await context.FtpConnections.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
 
         return entities.Select(e => new FtpConnectionEntity
         {
+            Id = e.Id,
             Name = e.Name,
             Address = e.Address,
             Username = e.Username,
@@ -102,7 +113,7 @@ internal sealed class SettingsService : ISettingsService, IDisposable
     // Returns the plain password, or an empty string when it cannot be decrypted here (the user re-enters it).
     private string ReadStoredPassword(FtpConnectionEntity entity)
     {
-        if (!_encryption.TryDecrypt(entity.Password, out var password))
+        if (!encryption.TryDecrypt(entity.Password, out var password))
         {
             StaticFileLogger.LogWarning(
                 $"Saved password for {entity.Address} cannot be decrypted for this Windows user; it must be entered again");
@@ -111,27 +122,24 @@ internal sealed class SettingsService : ISettingsService, IDisposable
 
         // Versions up to 1.4 encrypted the password twice (view model and settings service).
         // Unwrap the inner layer; the next save stores it with a single layer.
-        return _encryption.TryDecrypt(password, out var innerPassword) && innerPassword.Length > 0
+        return encryption.TryDecrypt(password, out var innerPassword) && innerPassword.Length > 0
             ? innerPassword
             : password;
     }
 
+    /// <summary>Deletes the saved connection by Id; without an Id, by address and user name.</summary>
     public async Task DeleteConnectionAsync(FtpConnectionEntity connection,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
-        var entity = await context.FtpConnections
-            .FirstOrDefaultAsync(x => x.Address == connection.Address, cancellationToken)
-            .ConfigureAwait(false);
+        var query = connection.Id > 0
+            ? context.FtpConnections.Where(e => e.Id == connection.Id)
+            : context.FtpConnections.Where(e => e.Address == connection.Address && e.Username == connection.Username);
 
-        if (entity != null)
-        {
-            context.FtpConnections.Remove(entity);
-            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
+        await query.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // ── Background (settings.json) ─────────────────────────────────
@@ -141,20 +149,17 @@ internal sealed class SettingsService : ISettingsService, IDisposable
         ArgumentNullException.ThrowIfNull(backgroundPath);
 
         var dbPath = ConvertToDbPath(backgroundPath);
-
-        var settings = await LoadAppSettingsAsync(cancellationToken).ConfigureAwait(false);
-        settings.BackgroundPathImage = dbPath;
-        await SaveAppSettingsAsync(settings, cancellationToken).ConfigureAwait(false);
+        await UpdateSettingsAsync(settings => settings.BackgroundPathImage = dbPath, cancellationToken)
+            .ConfigureAwait(false);
 
         StaticFileLogger.LogInformation($"Background path saved: {dbPath}");
     }
 
     public async Task<string> LoadBackgroundSettingAsync(CancellationToken cancellationToken = default)
     {
-        var settings = await LoadAppSettingsAsync(cancellationToken).ConfigureAwait(false);
-        var dbPath = settings.BackgroundPathImage;
+        var settings = await ReadSettingsAsync(cancellationToken).ConfigureAwait(false);
 
-        var avaresPath = ConvertToAvaresPath(dbPath);
+        var avaresPath = ConvertToAvaresPath(settings.BackgroundPathImage);
         StaticFileLogger.LogInformation($"Background path loaded: {avaresPath}");
 
         return avaresPath;
@@ -166,37 +171,26 @@ internal sealed class SettingsService : ISettingsService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(language);
 
-        var settings = await LoadAppSettingsAsync(cancellationToken).ConfigureAwait(false);
-        settings.Language = language;
-        await SaveAppSettingsAsync(settings, cancellationToken).ConfigureAwait(false);
+        await UpdateSettingsAsync(settings => settings.Language = language, cancellationToken).ConfigureAwait(false);
 
         StaticFileLogger.LogInformation($"Language saved: {language}");
     }
 
     public async Task<string> LoadLanguageSettingAsync(CancellationToken cancellationToken = default)
     {
-        var settings = await LoadAppSettingsAsync(cancellationToken).ConfigureAwait(false);
+        var settings = await ReadSettingsAsync(cancellationToken).ConfigureAwait(false);
         StaticFileLogger.LogInformation($"Language loaded: {settings.Language}");
         return settings.Language;
     }
 
     // ── JSON file helpers ──────────────────────────────────────────
 
-    private async Task<AppSettings> LoadAppSettingsAsync(CancellationToken cancellationToken)
+    private async Task<AppSettings> ReadSettingsAsync(CancellationToken cancellationToken)
     {
         await _fileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!File.Exists(_settingsFilePath))
-                return new AppSettings();
-
-            var json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Error loading settings.json: {ex.Message}");
-            return new AppSettings();
+            return await ReadSettingsFileAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -204,23 +198,49 @@ internal sealed class SettingsService : ISettingsService, IDisposable
         }
     }
 
-    private async Task SaveAppSettingsAsync(AppSettings settings, CancellationToken cancellationToken)
+    // Read, change and write under one lock: two saves can no longer both start from the same old file.
+    private async Task UpdateSettingsAsync(Action<AppSettings> update, CancellationToken cancellationToken)
     {
         await _fileLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var json = JsonSerializer.Serialize(settings, JsonOptions);
-            await File.WriteAllTextAsync(_settingsFilePath, json, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Error saving settings.json: {ex.Message}");
-            throw;
+            var settings = await ReadSettingsFileAsync(cancellationToken).ConfigureAwait(false);
+            update(settings);
+            await WriteSettingsFileAsync(settings, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _fileLock.Release();
         }
+    }
+
+    // Must be called with _fileLock held. A missing or unreadable file means defaults; cancellation propagates.
+    private async Task<AppSettings> ReadSettingsFileAsync(CancellationToken cancellationToken)
+    {
+        if (!File.Exists(_settingsFilePath))
+            return new AppSettings();
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(_settingsFilePath, cancellationToken).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            StaticFileLogger.LogWarning($"settings.json cannot be read, using defaults: {ex.Message}");
+            return new AppSettings();
+        }
+    }
+
+    // Must be called with _fileLock held. Writes a temporary file and swaps it in, so a crash or power loss
+    // mid-write leaves the previous settings.json intact instead of a truncated one.
+    private async Task WriteSettingsFileAsync(AppSettings settings, CancellationToken cancellationToken)
+    {
+        var temporaryPath = _settingsFilePath + ".tmp";
+        var json = JsonSerializer.Serialize(settings, JsonOptions);
+
+        await File.WriteAllTextAsync(temporaryPath, json, cancellationToken).ConfigureAwait(false);
+        File.Move(temporaryPath, _settingsFilePath, overwrite: true);
     }
 
     public void Dispose()
