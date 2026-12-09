@@ -1,114 +1,105 @@
 ﻿using System.Collections;
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
 using System.Resources;
 using Avalonia;
 using Avalonia.Controls;
 using WhisperFTPApp.Assets;
 using WhisperFTPApp.Constants;
-using WhisperFTPApp.Events;
+using WhisperFTPApp.Logger;
+using WhisperFTPApp.Services.Interfaces;
 
 namespace WhisperFTPApp.Services;
 
-internal sealed class LocalizationService
+/// <summary>Strings from <c>Assets/Resources*.resx</c>; registered once in DI as <see cref="ILocalizer"/>.</summary>
+internal sealed class LocalizationService : ILocalizer
 {
-    private static volatile LocalizationService? _instance;
-    private static readonly Lock _instanceLock = new();
+    private readonly ResourceManager _resourceManager = Resources.ResourceManager;
 
-    public static LocalizationService Instance
+    // The dictionary this service put into Application.Resources; replaced, never anything else, on a switch.
+    private ResourceDictionary? _appliedResources;
+
+    public LocalizationService()
+        : this(new CultureInfo(AppConstants.DefaultLanguage))
     {
-        get
-        {
-            var instance = _instance;
-            if (instance != null)
-                return instance;
-
-            lock (_instanceLock)
-            {
-                return _instance ??= new LocalizationService();
-            }
-        }
     }
 
-    private readonly ResourceManager _resourceManager = Resources.ResourceManager;
-    private readonly ConcurrentDictionary<string, string> _cache = new();
+    /// <summary>Starts in <paramref name="culture"/> without touching the process cultures or the views (tests).</summary>
+    internal LocalizationService(CultureInfo culture) => CurrentCulture = culture;
 
-    public event EventHandler<CultureChangedEventArgs>? CultureChanged;
     public CultureInfo CurrentCulture { get; private set; }
 
-    private LocalizationService()
-    {
-        try
-        {
-            CurrentCulture = new CultureInfo(AppConstants.DefaultLanguage);
-            SetLanguage(AppConstants.DefaultLanguage);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"LocalizationService initialization error: {ex}");
-            CurrentCulture = CultureInfo.InvariantCulture;
-        }
-    }
+    // ResourceManager already falls back to the neutral (English) text for keys the language lacks.
+    public string GetString(string key) => _resourceManager.GetString(key, CurrentCulture) ?? key;
 
-    public string GetString(string key)
-    {
-        var cacheKey = $"{CurrentCulture.Name}_{key}";
-
-        return _cache.GetOrAdd(cacheKey, _ =>
-        {
-            try
-            {
-                var value = _resourceManager.GetString(key, CurrentCulture);
-                Debug.WriteLine($"GetString: {key} = {value}");
-                return value ?? key;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Error getting string for key {key}: {ex}");
-                return key;
-            }
-        });
-    }
+    public string Format(string key, params object?[] args) =>
+        string.Format(CurrentCulture, GetString(key), args);
 
     public void SetLanguage(string cultureName)
     {
+        CultureInfo culture;
         try
         {
-            Debug.WriteLine($"Changing language to: {cultureName}");
-
-            _cache.Clear();
-
-            CurrentCulture = new CultureInfo(cultureName);
-            Thread.CurrentThread.CurrentUICulture = CurrentCulture;
-            Thread.CurrentThread.CurrentCulture = CurrentCulture;
-
-            var app = Application.Current;
-            if (app?.Resources == null) return;
-
-            var newDict = new ResourceDictionary();
-            var resourceSet = _resourceManager.GetResourceSet(CurrentCulture, true, true);
-
-            if (resourceSet != null)
-            {
-                foreach (DictionaryEntry entry in resourceSet)
-                {
-                    if (entry.Key != null && entry.Value != null)
-                    {
-                        var keyStr = entry.Key.ToString() ?? throw new InvalidOperationException();
-                        newDict[keyStr] = entry.Value.ToString();
-                        Debug.WriteLine($"Added resource: {entry.Key} = {entry.Value}");
-                    }
-                }
-            }
-
-            app.Resources.MergedDictionaries.Clear();
-            app.Resources.MergedDictionaries.Add(newDict);
-            CultureChanged?.Invoke(this, new CultureChangedEventArgs(CurrentCulture));
+            culture = new CultureInfo(cultureName);
         }
-        catch (Exception ex)
+        catch (CultureNotFoundException ex)
         {
-            Debug.WriteLine($"Error changing language: {ex}");
+            StaticFileLogger.LogWarning($"Unknown language '{cultureName}': {ex.Message}");
+            return;
+        }
+
+        CurrentCulture = culture;
+
+        // The default cultures, not only this thread's: a culture set inside an async method (startup) is undone
+        // when that method returns, and dates in the lists then fell back to the Windows format.
+        CultureInfo.DefaultThreadCurrentCulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+
+        ApplyToViews(culture);
+    }
+
+    private void ApplyToViews(CultureInfo culture)
+    {
+        if (Application.Current?.Resources is not { } resources)
+        {
+            return;
+        }
+
+        var dictionary = new ResourceDictionary();
+
+        // English first, then the translation on top: a key missing from the translation keeps its English text
+        // instead of leaving an empty label.
+        AddResourceSet(dictionary, CultureInfo.InvariantCulture);
+        if (!culture.Equals(CultureInfo.InvariantCulture))
+        {
+            AddResourceSet(dictionary, culture);
+        }
+
+        if (_appliedResources is not null)
+        {
+            resources.MergedDictionaries.Remove(_appliedResources);
+        }
+
+        resources.MergedDictionaries.Add(dictionary);
+        _appliedResources = dictionary;
+    }
+
+    private void AddResourceSet(ResourceDictionary dictionary, CultureInfo culture)
+    {
+        // tryParents: false, so each set holds only its own language's entries.
+        var set = _resourceManager.GetResourceSet(culture, createIfNotExists: true, tryParents: false);
+        if (set is null)
+        {
+            return;
+        }
+
+        foreach (DictionaryEntry entry in set)
+        {
+            if (entry is { Key: string key, Value: string value })
+            {
+                dictionary[key] = value;
+            }
         }
     }
 }

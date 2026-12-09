@@ -358,7 +358,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     }
 
     private ConnectionViewModel CreateViewModel(int port = 21) =>
-        new(_ftpService, _settingsService, _trustStore, TimeProvider.System, _status)
+        new(_ftpService, _settingsService, _trustStore, TimeProvider.System, _status, new LocalizationService())
         {
             FtpAddress = "127.0.0.1",
             Username = "user",

@@ -30,14 +30,14 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
         _settings = new SettingsService(_database.ContextFactory, new CredentialEncryptionService(),
             _database.PathManager);
         _connection = new ConnectionViewModel(_ftp, _settings,
-            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System, _status)
+            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System, _status, new LocalizationService())
         {
             FtpAddress = "127.0.0.1",
             Username = "user",
             Password = "secret",
         };
-        _localFiles = new LocalFileViewModel(_status);
-        _viewModel = new FileManagerViewModel(_ftp, _connection, _localFiles, _status);
+        _localFiles = new LocalFileViewModel(_status, new LocalizationService());
+        _viewModel = new FileManagerViewModel(_ftp, _connection, _localFiles, _status, new LocalizationService());
 
         // The remote pane lists "/" after connecting and after every operation.
         _ftp.SetListing("/", FakeFtpService.File("/", "report.pdf", 10));

@@ -18,7 +18,7 @@ public sealed class RemoteFileViewModelRefreshTests : IDisposable
             FtpAddress = "127.0.0.1",
             Username = "user",
             Password = "secret",
-        }, _status);
+        }, _status, new LocalizationService());
     }
 
     private static TimeSpan Timeout => TimeSpan.FromSeconds(5);

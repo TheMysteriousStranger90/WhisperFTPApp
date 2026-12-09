@@ -27,16 +27,19 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     private readonly LatestOperation _refreshes = new();
     private readonly CompositeDisposable _subscriptions = new();
     private readonly IStatusService _status;
+    private readonly ILocalizer _localizer;
 
-    public LocalFileViewModel(IStatusService status)
+    public LocalFileViewModel(IStatusService status, ILocalizer localizer)
     {
         _status = status;
+        _localizer = localizer;
         NavigateLocalUpCommand = ReactiveCommand.Create(NavigateLocalUp);
         RefreshLocalCommand = ReactiveCommand.CreateFromTask(RefreshLocalFilesAsync);
         NavigateToLocalDirectoryCommand = ReactiveCommand.Create<FileSystemItem>(NavigateToLocalDirectory);
         BrowseCommand = ReactiveCommand.CreateFromTask(BrowseFilesAsync);
 
         _subscriptions.ReportErrorsTo(
+            _localizer,
             message => _status.Report(message),
             (NavigateLocalUpCommand, nameof(NavigateLocalUpCommand)),
             (RefreshLocalCommand, nameof(RefreshLocalCommand)),
@@ -69,7 +72,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
                 // No DriveInfo.IsReady here: on a network or optical drive it can block the UI for seconds.
                 // A drive that is not ready is reported by the background refresh.
                 LocalCurrentPath = value.RootDirectory.FullName;
-                _status.Report($"Selected drive: {value.Name}");
+                _status.Report(_localizer.Format("StatusDriveSelected", value.Name));
                 _ = RefreshLocalFilesAsync(CancellationToken.None);
             }
         }
@@ -151,7 +154,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         string? selectedPath;
         try
         {
-            selectedPath = await PickFolder.Handle(LocalizationService.Instance.GetString("SelectFolder"));
+            selectedPath = await PickFolder.Handle(_localizer.GetString("SelectFolder"));
         }
         catch (UnhandledInteractionException<string, string?>)
         {
@@ -181,7 +184,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
             LocalItems = new ObservableCollection<FileSystemItem>(items);
             ClearSelection();
             UpdateLocalStats();
-            _status.Report($"Loaded {items.Count} items from {path}");
+            _status.Report(_localizer.Format("StatusLocalLoaded", items.Count, path));
         }
         catch (OperationCanceledException) when (refresh.IsCancellationRequested)
         {
@@ -189,13 +192,13 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         }
         catch (UnauthorizedAccessException ex)
         {
-            _status.Report($"Access denied: {ex.Message}");
+            _status.Report(_localizer.Format("StatusAccessDenied", ex.Message));
             StaticFileLogger.LogError($"Access denied: {ex.Message}");
             LocalItems = new ObservableCollection<FileSystemItem>();
         }
         catch (Exception ex)
         {
-            _status.Report($"Error accessing directory: {ex.Message}");
+            _status.Report(_localizer.Format("StatusLocalFolderError", ex.Message));
             StaticFileLogger.LogError($"Error accessing directory: {ex.Message}");
             LocalItems = new ObservableCollection<FileSystemItem>();
         }

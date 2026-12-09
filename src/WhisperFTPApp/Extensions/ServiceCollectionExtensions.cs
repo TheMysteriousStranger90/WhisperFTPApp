@@ -49,8 +49,7 @@ internal static class ServiceCollectionExtensions
         collection.AddSingleton<IBackgroundService, BackgroundService>();
         collection.AddSingleton<IWifiScannerService, WifiScannerService>();
         collection.AddSingleton<IStatusService, StatusService>();
-        // Still a static singleton (LocalizationService.Instance); registered so view models receive it.
-        collection.AddSingleton(LocalizationService.Instance);
+        collection.AddSingleton<ILocalizer, LocalizationService>();
     }
 
     public static void AddCommonViewModels(this IServiceCollection collection)

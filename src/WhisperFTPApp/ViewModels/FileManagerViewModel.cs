@@ -24,6 +24,7 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
     private readonly TransferViewModel _transferViewModel;
 
     private readonly IStatusService _status;
+    private readonly ILocalizer _localizer;
     private readonly ObservableAsPropertyHelper<string> _statusMessage;
     private readonly CompositeDisposable _subscriptions = new();
 
@@ -33,19 +34,20 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
     // Connection and local files come from the container, which also disposes them. The remote pane and the
     // transfers depend on this page's session, so the page creates (and disposes) them itself.
     public FileManagerViewModel(IFtpService ftpService, ConnectionViewModel connection, LocalFileViewModel localFiles,
-        IStatusService status)
+        IStatusService status, ILocalizer localizer)
     {
         _connectionViewModel = connection;
         _localFileViewModel = localFiles;
         _status = status;
+        _localizer = localizer;
 
         // The status bar shows the latest message reported anywhere in the app (settings included).
         _statusMessage = status.Messages
             .ObserveOn(RxApp.MainThreadScheduler)
             .ToProperty(this, x => x.StatusMessage, string.Empty);
         // File operations use the settings the session was opened with, not whatever the fields hold now.
-        _remoteFileViewModel = new RemoteFileViewModel(ftpService, GetActiveConfiguration, status);
-        _transferViewModel = new TransferViewModel(ftpService, GetActiveConfiguration, status);
+        _remoteFileViewModel = new RemoteFileViewModel(ftpService, GetActiveConfiguration, status, localizer);
+        _transferViewModel = new TransferViewModel(ftpService, GetActiveConfiguration, status, localizer);
 
         _connectionViewModel.ConnectionEstablished += async (_, _) =>
         {
@@ -57,8 +59,13 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
 
         // Upload, download and delete share the FTP session and the progress bar: only one may run at a time,
         // for its whole duration (including the listing refresh afterwards), and only while connected.
+#pragma warning disable CA2000 // Completed instead of disposed (see below); a subject holds no unmanaged resources.
         var transferRunning = new BehaviorSubject<bool>(false);
-        _subscriptions.Add(transferRunning);
+#pragma warning restore CA2000
+        // Completed, not disposed, with this view model: a command still finishing on another thread can push
+        // IsExecuting into it afterwards, and OnNext on a disposed subject throws (it crashed the process).
+        // OnNext after OnCompleted is simply ignored.
+        _subscriptions.Add(Disposable.Create(transferRunning.OnCompleted));
         var canTransfer = this.WhenAnyValue(x => x.Connection.IsConnected)
             .CombineLatest(transferRunning, (connected, running) => connected && !running);
 
@@ -72,6 +79,7 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
             .Subscribe(transferRunning));
 
         _subscriptions.ReportErrorsTo(
+            _localizer,
             status.Report,
             (UploadCommand, nameof(UploadCommand)),
             (DownloadCommand, nameof(DownloadCommand)),
@@ -109,13 +117,13 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
         }
         else
         {
-            _status.Report("No items selected for upload");
+            _status.Report(_localizer.GetString("StatusNothingToUpload"));
             return;
         }
 
         if (itemsToUpload.Count == 0)
         {
-            _status.Report("No items selected for upload");
+            _status.Report(_localizer.GetString("StatusNothingToUpload"));
             return;
         }
 
@@ -145,13 +153,13 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
         }
         else
         {
-            _status.Report("No items selected for download");
+            _status.Report(_localizer.GetString("StatusNothingToDownload"));
             return;
         }
 
         if (itemsToDownload.Count == 0)
         {
-            _status.Report("No items selected for download");
+            _status.Report(_localizer.GetString("StatusNothingToDownload"));
             return;
         }
 
@@ -177,19 +185,19 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
         }
         else
         {
-            _status.Report("No items selected for deletion");
+            _status.Report(_localizer.GetString("StatusNothingToDelete"));
             return;
         }
 
         if (itemsToDelete.Count == 0)
         {
-            _status.Report("No items selected for deletion");
+            _status.Report(_localizer.GetString("StatusNothingToDelete"));
             return;
         }
 
         if (!await ConfirmAsync(CreateDeleteConfirmation(itemsToDelete)).ConfigureAwait(true))
         {
-            _status.Report(LocalizationService.Instance.GetString("DeleteCancelled"));
+            _status.Report(_localizer.GetString("DeleteCancelled"));
             return;
         }
 
@@ -201,9 +209,9 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
         await _remoteFileViewModel.RefreshDirectoryAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
-    private static ConfirmationRequest CreateDeleteConfirmation(List<FileSystemItem> items)
+    private ConfirmationRequest CreateDeleteConfirmation(List<FileSystemItem> items)
     {
-        var localization = LocalizationService.Instance;
+        var localization = _localizer;
         var names = string.Join(Environment.NewLine, items.Take(5).Select(i => $"• {i.Name}"));
         if (items.Count > 5)
         {
@@ -212,7 +220,7 @@ internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
 
         return new ConfirmationRequest(
             localization.GetString("DeleteConfirmTitle"),
-            string.Format(CultureInfo.CurrentCulture, localization.GetString("DeleteConfirmMessage"), items.Count, names),
+            localization.Format("DeleteConfirmMessage", items.Count, names),
             localization.GetString("DeleteConfirmButton"),
             localization.GetString("CertCancelButton"));
     }

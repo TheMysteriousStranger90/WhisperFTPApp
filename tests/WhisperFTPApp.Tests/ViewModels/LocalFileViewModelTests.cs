@@ -12,7 +12,7 @@ public sealed class LocalFileViewModelTests : IDisposable
 
     public LocalFileViewModelTests()
     {
-        _viewModel = new LocalFileViewModel(_status);
+        _viewModel = new LocalFileViewModel(_status, new LocalizationService());
     }
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;

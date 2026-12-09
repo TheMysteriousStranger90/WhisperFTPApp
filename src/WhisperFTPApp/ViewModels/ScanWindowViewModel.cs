@@ -36,15 +36,17 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
     // Scanner events subscriptions; disposing them also drops callbacks still queued for the UI thread.
     private readonly CompositeDisposable _subscriptions = new();
+    private readonly ILocalizer _localizer;
 
-    public ScanWindowViewModel(IWifiScannerService wifiScanner)
-        : this(wifiScanner, RxApp.MainThreadScheduler)
+    public ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer)
+        : this(wifiScanner, localizer, RxApp.MainThreadScheduler)
     {
     }
 
     /// <param name="uiScheduler">Where scanner events are handled; the scanner raises them on background threads.</param>
-    internal ScanWindowViewModel(IWifiScannerService wifiScanner, IScheduler uiScheduler)
+    internal ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, IScheduler uiScheduler)
     {
+        _localizer = localizer;
         _wifiScanner = wifiScanner ?? throw new ArgumentNullException(nameof(wifiScanner));
 
         // The scanner raises its events on background threads; bound collections may only change on the UI thread.
@@ -83,6 +85,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         RefreshNetworkListCommand = ReactiveCommand.Create(RefreshNetworkList);
 
         _subscriptions.ReportErrorsTo(
+            _localizer,
             message => StatusMessage = message,
             (StartScanCommand, nameof(StartScanCommand)),
             (StopScanCommand, nameof(StopScanCommand)),
@@ -193,7 +196,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         }
         catch (WifiUnavailableException ex)
         {
-            StatusMessage = LocalizationService.Instance.GetString("WifiUnavailable");
+            StatusMessage = _localizer.GetString("WifiUnavailable");
             StaticFileLogger.LogWarning($"WiFi scan unavailable: {ex.InnerException?.Message ?? ex.Message}");
         }
         catch (Exception ex)

@@ -3,6 +3,7 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using ReactiveUI;
 using WhisperFTPApp.Extensions;
+using WhisperFTPApp.Services;
 
 namespace WhisperFTPApp.Tests.Extensions;
 
@@ -15,7 +16,8 @@ public sealed class ReactiveCommandExtensionsTests
         using var command = ReactiveCommand.Create(() => throw new IOException("disk not ready"));
         using var subscriptions = new CompositeDisposable();
         var shown = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        subscriptions.ReportErrorsTo(message => shown.TrySetResult(message), (command, "TestCommand"));
+        subscriptions.ReportErrorsTo(
+            new LocalizationService(), message => shown.TrySetResult(message), (command, "TestCommand"));
 
         // Act
         await Record.ExceptionAsync(async () => await command.Execute());
@@ -35,6 +37,7 @@ public sealed class ReactiveCommandExtensionsTests
         var messages = new List<string>();
         var bothShown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         subscriptions.ReportErrorsTo(
+            new LocalizationService(),
             message =>
             {
                 lock (messages)
@@ -63,7 +66,8 @@ public sealed class ReactiveCommandExtensionsTests
         using var command = ReactiveCommand.Create(() => Unit.Default);
         using var subscriptions = new CompositeDisposable();
         var messages = new List<string>();
-        subscriptions.ReportErrorsTo(messages.Add, (command, "TestCommand"));
+        subscriptions.ReportErrorsTo(
+            new LocalizationService(), messages.Add, (command, "TestCommand"));
 
         // Act
         await command.Execute();

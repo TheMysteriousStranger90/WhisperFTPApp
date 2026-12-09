@@ -18,6 +18,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     private readonly IFtpService _ftpService;
     private readonly Func<FtpConfiguration> _configurationFactory;
     private readonly IStatusService _status;
+    private readonly ILocalizer _localizer;
     private readonly CompositeDisposable _subscriptions = new();
 
     // A newer refresh cancels the listing in progress, so two listings never fill the list together.
@@ -33,9 +34,10 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     private readonly ObservableCollection<FileSystemItem> _selectedFtpItems = new();
 
     public RemoteFileViewModel(IFtpService ftpService, Func<FtpConfiguration> configurationFactory,
-        IStatusService status)
+        IStatusService status, ILocalizer localizer)
     {
         _status = status;
+        _localizer = localizer;
         _ftpService = ftpService;
         _configurationFactory = configurationFactory;
 
@@ -46,6 +48,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         RefreshCommand = ReactiveCommand.CreateFromTask(RefreshDirectoryAsync);
 
         _subscriptions.ReportErrorsTo(
+            _localizer,
             message => _status.Report(message),
             (NavigateToPathCommand, nameof(NavigateToPathCommand)),
             (NavigateUpCommand, nameof(NavigateUpCommand)),
@@ -116,7 +119,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         {
             IsTransferring = true;
             TransferProgress = 0;
-            _status.Report("Refreshing directory...");
+            _status.Report(_localizer.GetString("StatusRefreshing"));
 
             var configuration = _configurationFactory();
             var items = (await _ftpService.ListDirectoryAsync(configuration, path, timeout.Token)).ToList();
@@ -131,7 +134,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
                 _ftpItems.Add(item);
             }
 
-            _status.Report($"Directory refreshed ({items.Count} items)");
+            _status.Report(_localizer.Format("StatusRefreshed", items.Count));
             UpdateRemoteStats();
         }
         catch (OperationCanceledException) when (refresh.IsCancellationRequested)
@@ -140,13 +143,13 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         }
         catch (OperationCanceledException)
         {
-            _status.Report("Refresh timeout - server response too slow");
+            _status.Report(_localizer.GetString("StatusRefreshTimeout"));
             _ftpItems.Clear();
             UpdateRemoteStats();
         }
         catch (Exception ex)
         {
-            _status.Report($"Refresh failed: {ex.Message}");
+            _status.Report(_localizer.Format("StatusRefreshFailed", ex.Message));
             _ftpItems.Clear();
             UpdateRemoteStats();
         }
@@ -193,7 +196,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         catch (Exception ex)
         {
             StaticFileLogger.LogError($"Navigation failed: {ex.Message}");
-            _status.Report($"Navigation failed: {ex.Message}");
+            _status.Report(_localizer.Format("StatusNavigationFailed", ex.Message));
         }
     }
 

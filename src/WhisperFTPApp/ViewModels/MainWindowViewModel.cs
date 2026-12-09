@@ -23,7 +23,8 @@ internal sealed class MainWindowViewModel : ReactiveObject, IDisposable
         ScanWindowViewModel scan,
         SettingsWindowViewModel settings,
         IBackgroundService backgroundService,
-        IStatusService status)
+        IStatusService status,
+        ILocalizer localizer)
     {
         FileManager = fileManager;
         Scan = scan;
@@ -35,6 +36,7 @@ internal sealed class MainWindowViewModel : ReactiveObject, IDisposable
         ShowSettingsCommand = ReactiveCommand.Create(() => { CurrentPage = Settings; });
 
         _subscriptions.ReportErrorsTo(
+            localizer,
             status.Report,
             (ShowMainViewCommand, nameof(ShowMainViewCommand)),
             (ShowScanViewCommand, nameof(ShowScanViewCommand)),

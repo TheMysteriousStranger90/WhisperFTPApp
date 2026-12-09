@@ -28,7 +28,7 @@ public sealed class RemoteFileViewModelTests : IAsyncLifetime
             Username = "user",
             Password = "secret",
             EnableSsl = false,
-        }, _status);
+        }, _status, new LocalizationService());
     }
 
     public async ValueTask DisposeAsync()

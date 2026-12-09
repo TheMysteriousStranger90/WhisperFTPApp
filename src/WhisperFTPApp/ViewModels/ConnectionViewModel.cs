@@ -26,6 +26,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     private readonly ICertificateTrustStore _certificateTrustStore;
     private readonly TimeProvider _timeProvider;
     private readonly IStatusService _status;
+    private readonly ILocalizer _localizer;
     private readonly CompositeDisposable _subscriptions = new();
 
     private string _ftpAddress = string.Empty;
@@ -51,18 +52,25 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         ISettingsService settingsService,
         ICertificateTrustStore certificateTrustStore,
         TimeProvider timeProvider,
-        IStatusService status)
+        IStatusService status,
+        ILocalizer localizer)
     {
         _ftpService = ftpService;
         _settingsService = settingsService;
         _certificateTrustStore = certificateTrustStore;
         _timeProvider = timeProvider;
         _status = status;
+        _localizer = localizer;
 
         // Connect, Disconnect and switching to a recent connection all drive the one FTP session:
         // none of them may start while another one runs.
+#pragma warning disable CA2000 // Completed instead of disposed (see below); a subject holds no unmanaged resources.
         var switching = new BehaviorSubject<bool>(false);
-        _subscriptions.Add(switching);
+#pragma warning restore CA2000
+        // Completed, not disposed, with this view model: a command still finishing on another thread can push
+        // IsExecuting into it afterwards, and OnNext on a disposed subject throws (it crashed the process).
+        // OnNext after OnCompleted is simply ignored.
+        _subscriptions.Add(Disposable.Create(switching.OnCompleted));
 
         ConnectCommand = ReactiveCommand.CreateFromTask(
             ConnectAsync,
@@ -88,6 +96,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         ShowRecentConnectionsCommand = ReactiveCommand.Create(() => { });
 
         _subscriptions.ReportErrorsTo(
+            _localizer,
             message => _status.Report(message),
             (ConnectCommand, nameof(ConnectCommand)),
             (DisconnectCommand, nameof(DisconnectCommand)),
@@ -248,7 +257,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         StaticFileLogger.LogInformation($"Attempting to connect to {FtpAddress}");
         try
         {
-            _status.Report("Connecting to FTP server...");
+            _status.Report(_localizer.GetString("StatusConnecting"));
 
             // Snapshot the fields: the user may edit them while the connection is being opened.
             var typedAddress = FtpAddress.Trim();
@@ -264,7 +273,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
                 {
                     IsConnected = false;
                     _status.Report(
-                        LocalizationService.Instance.GetString("CertificateNotTrusted"));
+                        _localizer.GetString("CertificateNotTrusted"));
                     return false;
                 }
 
@@ -276,7 +285,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             {
                 _activeConnection = new ActiveConnection(typedAddress, configuration);
                 IsConnected = true;
-                _status.Report("Connected successfully");
+                _status.Report(_localizer.GetString("StatusConnected"));
                 StaticFileLogger.LogInformation($"Successfully connected to {configuration.FtpAddress}");
                 await SaveConnectionAsync(_activeConnection, cancellationToken).ConfigureAwait(true);
                 ConnectionEstablished?.Invoke(this, EventArgs.Empty);
@@ -285,7 +294,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 
             _activeConnection = null;
             IsConnected = false;
-            _status.Report("Failed to connect. Please check your credentials.");
+            _status.Report(_localizer.GetString("StatusConnectFailed"));
             StaticFileLogger.LogError($"Failed to connect to {FtpAddress}");
             return false;
         }
@@ -293,7 +302,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         {
             _activeConnection = null;
             IsConnected = false;
-            _status.Report($"Connection error: {ex.Message}");
+            _status.Report(_localizer.Format("StatusConnectionError", ex.Message));
             StaticFileLogger.LogError($"Connection error: {ex.Message}");
             return false;
         }
@@ -320,13 +329,13 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             await _ftpService.DisconnectAsync(cancellationToken).ConfigureAwait(true);
             _activeConnection = null;
             IsConnected = false;
-            _status.Report("Disconnected from FTP server");
+            _status.Report(_localizer.GetString("StatusDisconnected"));
             StaticFileLogger.LogInformation("Successfully disconnected from FTP server");
             ConnectionLost?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
-            _status.Report($"Error disconnecting: {ex.Message}");
+            _status.Report(_localizer.Format("StatusDisconnectError", ex.Message));
             StaticFileLogger.LogError($"Disconnect failed: {ex.Message}");
         }
     }
@@ -337,7 +346,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         Username = string.Empty;
         Password = string.Empty;
         Port = AppConstants.DefaultFtpPort.ToString(CultureInfo.InvariantCulture);
-        _status.Report("Fields cleared");
+        _status.Report(_localizer.GetString("StatusFieldsCleared"));
     }
 
     private Task SaveActiveConnectionAsync(CancellationToken cancellationToken) =>
@@ -403,7 +412,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             if (string.IsNullOrEmpty(connection.Password) && !FtpConnectionValidator.IsAnonymous(connection.Username))
             {
                 // The saved password could not be decrypted (another Windows user or computer): ask for it.
-                _status.Report(LocalizationService.Instance.GetString("SavedPasswordUnavailable"));
+                _status.Report(_localizer.GetString("SavedPasswordUnavailable"));
                 return;
             }
 
@@ -411,7 +420,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            _status.Report($"Error switching connection: {ex.Message}");
+            _status.Report(_localizer.Format("StatusSwitchConnectionError", ex.Message));
         }
         finally
         {
@@ -433,7 +442,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            _status.Report($"Error loading connections: {ex.Message}");
+            _status.Report(_localizer.Format("StatusLoadConnectionsError", ex.Message));
             _recentConnections.Clear();
         }
     }
@@ -445,11 +454,11 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         {
             await _settingsService.DeleteConnectionAsync(connection, cancellationToken).ConfigureAwait(true);
             _recentConnections.Remove(connection);
-            _status.Report("Connection removed from history");
+            _status.Report(_localizer.GetString("StatusConnectionRemoved"));
         }
         catch (Exception ex)
         {
-            _status.Report($"Error removing connection: {ex.Message}");
+            _status.Report(_localizer.Format("StatusRemoveConnectionError", ex.Message));
         }
     }
 

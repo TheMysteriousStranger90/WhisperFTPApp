@@ -18,7 +18,7 @@ public sealed class ScanWindowViewModelTests
     {
         // Arrange: the real scanner on a machine whose WLAN AutoConfig service is stopped
         using var scanner = new WifiScannerService(static WlanClient () => throw new Win32Exception(1062));
-        using var viewModel = new ScanWindowViewModel(scanner);
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService());
 
         // Act
         await viewModel.StartScanCommand.Execute();
@@ -59,7 +59,7 @@ public sealed class ScanWindowViewModelTests
         using var uiScheduler = new EventLoopScheduler();
         var uiThreadId = await RunOnAsync(uiScheduler, () => Environment.CurrentManagedThreadId);
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, uiScheduler);
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), uiScheduler);
         var changedOnThread = new TaskCompletionSource<int>();
         viewModel.Networks.CollectionChanged += (_, _) => changedOnThread.TrySetResult(Environment.CurrentManagedThreadId);
 
@@ -83,7 +83,7 @@ public sealed class ScanWindowViewModelTests
         // Arrange
         using var uiScheduler = new EventLoopScheduler();
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, uiScheduler);
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), uiScheduler);
         var network = FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55");
 
         // Act
@@ -107,7 +107,7 @@ public sealed class ScanWindowViewModelTests
         // Arrange
         using var uiScheduler = new EventLoopScheduler();
         var scanner = new FakeWifiScanner();
-        var viewModel = new ScanWindowViewModel(scanner, uiScheduler);
+        var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), uiScheduler);
 
         // Act
         viewModel.Dispose();

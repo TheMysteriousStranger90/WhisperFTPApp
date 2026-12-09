@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Services;
+using WhisperFTPApp.Services.Interfaces;
 using WhisperFTPApp.Views;
 
 namespace WhisperFTPApp;
@@ -77,7 +78,7 @@ internal sealed partial class App : Application
             var language = await _serviceProvider.GetRequiredService<AppStartup>().RunAsync();
 
             // Back on the UI thread: language resources and windows must be touched only here.
-            LocalizationService.Instance.SetLanguage(language);
+            _serviceProvider.GetRequiredService<ILocalizer>().SetLanguage(language);
             StaticFileLogger.LogInformation($"Language applied: {language}");
 
             var mainWindow = _serviceProvider.GetRequiredService<MainWindow>();

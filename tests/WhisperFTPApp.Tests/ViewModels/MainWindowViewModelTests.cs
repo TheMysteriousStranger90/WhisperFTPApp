@@ -8,6 +8,7 @@ namespace WhisperFTPApp.Tests.ViewModels;
 public sealed class MainWindowViewModelTests : IAsyncLifetime
 {
     private readonly StatusService _status = new();
+    private readonly LocalizationService _localizer = new();
     private TestDatabase _database = null!;
     private SettingsService _settings = null!;
     private BackgroundService _background = null!;
@@ -28,12 +29,12 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         _background = new BackgroundService(_settings);
         var ftp = new FakeFtpService();
         _connection = new ConnectionViewModel(ftp, _settings,
-            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System, _status);
-        _localFiles = new LocalFileViewModel(_status);
-        _fileManager = new FileManagerViewModel(ftp, _connection, _localFiles, _status);
-        _scan = new ScanWindowViewModel(new FakeWifiScanner());
-        _settingsPage = new SettingsWindowViewModel(_settings, _background, LocalizationService.Instance, _status);
-        _viewModel = new MainWindowViewModel(_fileManager, _scan, _settingsPage, _background, _status);
+            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System, _status, _localizer);
+        _localFiles = new LocalFileViewModel(_status, _localizer);
+        _fileManager = new FileManagerViewModel(ftp, _connection, _localFiles, _status, _localizer);
+        _scan = new ScanWindowViewModel(new FakeWifiScanner(), _localizer);
+        _settingsPage = new SettingsWindowViewModel(_settings, _background, _localizer, _status);
+        _viewModel = new MainWindowViewModel(_fileManager, _scan, _settingsPage, _background, _status, _localizer);
     }
 
     public ValueTask DisposeAsync()

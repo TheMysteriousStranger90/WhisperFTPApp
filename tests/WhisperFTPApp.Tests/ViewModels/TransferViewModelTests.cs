@@ -25,7 +25,7 @@ public sealed class TransferViewModelTests : IDisposable
             FtpAddress = "127.0.0.1",
             Username = "user",
             Password = "secret",
-        }, _status);
+        }, _status, new LocalizationService());
         _statusSubscription = _status.Messages.Subscribe(_statusMessages.Add);
     }
 

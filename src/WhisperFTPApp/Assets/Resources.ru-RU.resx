@@ -312,4 +312,178 @@
     <data name="SelectFolder" xml:space="preserve">
     <value>Выбрать папку</value>
 </data>
+    <data name="SslTlsOption" xml:space="preserve">
+    <value>SSL/TLS</value>
+</data>
+    <data name="PassiveModeOption" xml:space="preserve">
+    <value>Пассивный режим</value>
+</data>
+    <data name="AllowInvalidCertificatesOption" xml:space="preserve">
+    <value>Разрешить недействительные сертификаты</value>
+</data>
+    <data name="AllowInvalidCertificatesWarning" xml:space="preserve">
+    <value>ВНИМАНИЕ: отключает проверку сертификата. Используйте только для серверов с заведомо просроченным сертификатом.</value>
+</data>
+    <data name="FilesCountLabel" xml:space="preserve">
+    <value>Файлов:</value>
+</data>
+    <data name="TotalSizeLabel" xml:space="preserve">
+    <value>Размер:</value>
+</data>
+    <data name="ColumnName" xml:space="preserve">
+    <value>Имя</value>
+</data>
+    <data name="ColumnSize" xml:space="preserve">
+    <value>Размер</value>
+</data>
+    <data name="ColumnModified" xml:space="preserve">
+    <value>Изменён</value>
+</data>
+    <data name="ColumnType" xml:space="preserve">
+    <value>Тип</value>
+</data>
+    <data name="StatusConnecting" xml:space="preserve">
+    <value>Подключение к FTP-серверу...</value>
+</data>
+    <data name="StatusConnected" xml:space="preserve">
+    <value>Подключено</value>
+</data>
+    <data name="StatusConnectFailed" xml:space="preserve">
+    <value>Не удалось подключиться. Проверьте учётные данные.</value>
+</data>
+    <data name="StatusConnectionError" xml:space="preserve">
+    <value>Ошибка подключения: {0}</value>
+</data>
+    <data name="StatusDisconnected" xml:space="preserve">
+    <value>Отключено от FTP-сервера</value>
+</data>
+    <data name="StatusDisconnectError" xml:space="preserve">
+    <value>Ошибка отключения: {0}</value>
+</data>
+    <data name="StatusFieldsCleared" xml:space="preserve">
+    <value>Поля очищены</value>
+</data>
+    <data name="StatusSwitchConnectionError" xml:space="preserve">
+    <value>Ошибка переключения соединения: {0}</value>
+</data>
+    <data name="StatusLoadConnectionsError" xml:space="preserve">
+    <value>Ошибка загрузки соединений: {0}</value>
+</data>
+    <data name="StatusConnectionRemoved" xml:space="preserve">
+    <value>Соединение удалено из истории</value>
+</data>
+    <data name="StatusRemoveConnectionError" xml:space="preserve">
+    <value>Ошибка удаления соединения: {0}</value>
+</data>
+    <data name="StatusNothingToUpload" xml:space="preserve">
+    <value>Не выбраны элементы для загрузки</value>
+</data>
+    <data name="StatusNothingToDownload" xml:space="preserve">
+    <value>Не выбраны элементы для скачивания</value>
+</data>
+    <data name="StatusNothingToDelete" xml:space="preserve">
+    <value>Не выбраны элементы для удаления</value>
+</data>
+    <data name="StatusDriveSelected" xml:space="preserve">
+    <value>Выбран диск: {0}</value>
+</data>
+    <data name="StatusLocalLoaded" xml:space="preserve">
+    <value>Загружено элементов: {0} из {1}</value>
+</data>
+    <data name="StatusAccessDenied" xml:space="preserve">
+    <value>Доступ запрещён: {0}</value>
+</data>
+    <data name="StatusLocalFolderError" xml:space="preserve">
+    <value>Ошибка доступа к папке: {0}</value>
+</data>
+    <data name="StatusRefreshing" xml:space="preserve">
+    <value>Обновление папки...</value>
+</data>
+    <data name="StatusRefreshed" xml:space="preserve">
+    <value>Папка обновлена (элементов: {0})</value>
+</data>
+    <data name="StatusRefreshTimeout" xml:space="preserve">
+    <value>Тайм-аут обновления: сервер отвечает слишком медленно</value>
+</data>
+    <data name="StatusRefreshFailed" xml:space="preserve">
+    <value>Не удалось обновить папку: {0}</value>
+</data>
+    <data name="StatusNavigationFailed" xml:space="preserve">
+    <value>Не удалось перейти в папку: {0}</value>
+</data>
+    <data name="StatusPreparingUpload" xml:space="preserve">
+    <value>Подготовка загрузки...</value>
+</data>
+    <data name="StatusPreparingDownload" xml:space="preserve">
+    <value>Подготовка скачивания...</value>
+</data>
+    <data name="StatusSkipExistsOnServer" xml:space="preserve">
+    <value>Файл {0} уже есть на сервере, пропускаю...</value>
+</data>
+    <data name="StatusSkipExistsLocally" xml:space="preserve">
+    <value>Файл {0} уже есть на компьютере, пропускаю...</value>
+</data>
+    <data name="StatusUploadFile" xml:space="preserve">
+    <value>Загрузка {0} ({1}/{2})...</value>
+</data>
+    <data name="StatusDownloadFile" xml:space="preserve">
+    <value>Скачивание {0} ({1}/{2})...</value>
+</data>
+    <data name="StatusUploadComplete" xml:space="preserve">
+    <value>Загрузка завершена: успешно {0}, пропущено {1}</value>
+</data>
+    <data name="StatusDownloadComplete" xml:space="preserve">
+    <value>Скачивание завершено: успешно {0}, пропущено {1}</value>
+</data>
+    <data name="StatusUploadFinished" xml:space="preserve">
+    <value>Загрузка завершена с ошибками: успешно {0}, ошибок {1}, пропущено {2}{3}</value>
+</data>
+    <data name="StatusDownloadFinished" xml:space="preserve">
+    <value>Скачивание завершено с ошибками: успешно {0}, ошибок {1}, пропущено {2}{3}</value>
+</data>
+    <data name="StatusUploadFailed" xml:space="preserve">
+    <value>Ошибка загрузки: {0}</value>
+</data>
+    <data name="StatusDownloadFailed" xml:space="preserve">
+    <value>Ошибка скачивания: {0}</value>
+</data>
+    <data name="StatusDeletingCount" xml:space="preserve">
+    <value>Удаление элементов: {0}...</value>
+</data>
+    <data name="StatusDeletingItem" xml:space="preserve">
+    <value>Удаление {0}...</value>
+</data>
+    <data name="StatusDeleteItemError" xml:space="preserve">
+    <value>Ошибка удаления «{0}»: {1}</value>
+</data>
+    <data name="StatusDeleteComplete" xml:space="preserve">
+    <value>Удаление завершено: успешно {0}, ошибок {1}</value>
+</data>
+    <data name="StatusDeleteFailed" xml:space="preserve">
+    <value>Удаление не выполнено</value>
+</data>
+    <data name="StatusDeleteOperationFailed" xml:space="preserve">
+    <value>Ошибка удаления: {0}</value>
+</data>
+    <data name="StatusCannotDelete" xml:space="preserve">
+    <value>Нельзя удалить «{0}»: {1}</value>
+</data>
+    <data name="FtpReason550" xml:space="preserve">
+    <value>Доступ запрещён, или файл/папка не найдены</value>
+</data>
+    <data name="FtpReason553" xml:space="preserve">
+    <value>Недопустимое имя файла</value>
+</data>
+    <data name="FtpReason450" xml:space="preserve">
+    <value>Файл занят или заблокирован</value>
+</data>
+    <data name="FtpReason451" xml:space="preserve">
+    <value>Ошибка сервера при выполнении операции</value>
+</data>
+    <data name="FtpReason502" xml:space="preserve">
+    <value>Команда не поддерживается сервером</value>
+</data>
+    <data name="FtpReasonOther" xml:space="preserve">
+    <value>Ошибка FTP {0}: {1}</value>
+</data>
 </root>

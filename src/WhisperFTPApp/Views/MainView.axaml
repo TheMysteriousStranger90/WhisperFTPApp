@@ -94,14 +94,14 @@
                 </StackPanel>
                 <!-- SSL Options Row -->
                 <StackPanel Orientation="Horizontal" Spacing="12">
-                    <CheckBox Content="SSL/TLS"
+                    <CheckBox Content="{DynamicResource SslTlsOption}"
                               IsChecked="{Binding Connection.EnableSsl}" />
-                    <CheckBox Content="Passive"
+                    <CheckBox Content="{DynamicResource PassiveModeOption}"
                               IsChecked="{Binding Connection.UsePassive}" />
-                    <CheckBox Content="Allow invalid/expired certificates"
+                    <CheckBox Content="{DynamicResource AllowInvalidCertificatesOption}"
                               IsChecked="{Binding Connection.AllowInvalidCertificates}"
                               Foreground="OrangeRed"
-                              ToolTip.Tip="WARNING: Disables certificate validation. Use only for servers with known expired certificates." />
+                              ToolTip.Tip="{DynamicResource AllowInvalidCertificatesWarning}" />
                 </StackPanel>
             </StackPanel>
         </Border>
@@ -198,11 +198,14 @@
                                 Orientation="Horizontal"
                                 Spacing="16"
                                 Margin="0,8,0,0">
-                        <TextBlock Text="{Binding LocalFiles.LocalFileStats.TotalItems, StringFormat='Files: {0}'}" />
-                        <TextBlock
-                            Text="{Binding LocalFiles.LocalFileStats.TotalSize,
-                                   Converter={StaticResource FileSizeConverter},
-                                   StringFormat='Size: {0}'}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{DynamicResource FilesCountLabel}" />
+                            <TextBlock Text="{Binding LocalFiles.LocalFileStats.TotalItems}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{DynamicResource TotalSizeLabel}" />
+                            <TextBlock Text="{Binding LocalFiles.LocalFileStats.TotalSize, Converter={StaticResource FileSizeConverter}}" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     IsVisible="{Binding !!LocalFiles.SelectedLocalItems.Count}">
                             <TextBlock Text="{DynamicResource SelectedCountLabel}" />
@@ -226,7 +229,7 @@
                             </ia:EventTriggerBehavior>
                         </i:Interaction.Behaviors>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="Name" Width="*">
+                            <DataGridTemplateColumn Header="{DynamicResource ColumnName}" Width="*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="models:FileSystemItem">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -241,13 +244,13 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Size"
+                            <DataGridTextColumn Header="{DynamicResource ColumnSize}"
                                                 Binding="{Binding Size, Converter={StaticResource FileSizeConverter}}"
                                                 Width="100" />
-                            <DataGridTextColumn Header="Modified"
+                            <DataGridTextColumn Header="{DynamicResource ColumnModified}"
                                                 Binding="{Binding Modified, StringFormat={}{0:g}}"
                                                 Width="140" />
-                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="80" />
+                            <DataGridTextColumn Header="{DynamicResource ColumnType}" Binding="{Binding Type}" Width="80" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
@@ -303,11 +306,14 @@
                                 Orientation="Horizontal"
                                 Spacing="16"
                                 Margin="0,8,0,0">
-                        <TextBlock Text="{Binding RemoteFiles.RemoteFileStats.TotalItems, StringFormat='Files: {0}'}" />
-                        <TextBlock
-                            Text="{Binding RemoteFiles.RemoteFileStats.TotalSize,
-                                   Converter={StaticResource FileSizeConverter},
-                                   StringFormat='Size: {0}'}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{DynamicResource FilesCountLabel}" />
+                            <TextBlock Text="{Binding RemoteFiles.RemoteFileStats.TotalItems}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{DynamicResource TotalSizeLabel}" />
+                            <TextBlock Text="{Binding RemoteFiles.RemoteFileStats.TotalSize, Converter={StaticResource FileSizeConverter}}" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4"
                                     IsVisible="{Binding !!RemoteFiles.SelectedFtpItems.Count}">
                             <TextBlock Text="{DynamicResource SelectedCountLabel}" />
@@ -330,7 +336,7 @@
                             </ia:EventTriggerBehavior>
                         </i:Interaction.Behaviors>
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Header="Name" Width="*">
+                            <DataGridTemplateColumn Header="{DynamicResource ColumnName}" Width="*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate x:DataType="models:FileSystemItem">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
@@ -345,13 +351,13 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Size"
+                            <DataGridTextColumn Header="{DynamicResource ColumnSize}"
                                                 Binding="{Binding Size, Converter={StaticResource FileSizeConverter}}"
                                                 Width="100" />
-                            <DataGridTextColumn Header="Modified"
+                            <DataGridTextColumn Header="{DynamicResource ColumnModified}"
                                                 Binding="{Binding Modified, StringFormat={}{0:g}}"
                                                 Width="140" />
-                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="80" />
+                            <DataGridTextColumn Header="{DynamicResource ColumnType}" Binding="{Binding Type}" Width="80" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

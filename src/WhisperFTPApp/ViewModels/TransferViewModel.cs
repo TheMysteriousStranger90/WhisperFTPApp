@@ -18,7 +18,8 @@ namespace WhisperFTPApp.ViewModels;
 public sealed class TransferViewModel(
     IFtpService ftpService,
     Func<FtpConfiguration> configurationFactory,
-    IStatusService statusService)
+    IStatusService statusService,
+    ILocalizer localizer)
     : ReactiveObject
 {
     private bool _isTransferring;
@@ -52,7 +53,7 @@ public sealed class TransferViewModel(
         return await RunTransferAsync("Upload", async (result, token) =>
         {
             var configuration = configurationFactory();
-            ReportStatus("Preparing upload...");
+            ReportStatus(localizer.GetString("StatusPreparingUpload"));
 
             var plan = await Task.Run(
                 () => TransferPlanner.PlanUpload(request.Items, request.TargetDirectory, token), token);
@@ -63,12 +64,12 @@ public sealed class TransferViewModel(
                 await CreateRemoteDirectoryAsync(configuration, directory, token);
             }
 
-            await TransferFilesAsync(plan, result, "Uploading", async (entry, progress, ct) =>
+            await TransferFilesAsync(plan, result, "StatusUploadFile", async (entry, progress, ct) =>
             {
                 // Like before: a file the user selected directly is not overwritten on the server.
                 if (entry.IsSelectedItem && await ftpService.FileExistsAsync(configuration, entry.Target, ct))
                 {
-                    ReportStatus($"File {entry.DisplayName} already exists on the server. Skipping...");
+                    ReportStatus(localizer.Format("StatusSkipExistsOnServer", entry.DisplayName));
                     return false;
                 }
 
@@ -86,7 +87,7 @@ public sealed class TransferViewModel(
         return await RunTransferAsync("Download", async (result, token) =>
         {
             var configuration = configurationFactory();
-            ReportStatus("Preparing download...");
+            ReportStatus(localizer.GetString("StatusPreparingDownload"));
 
             var plan = await TransferPlanner.PlanDownloadAsync(ftpService, configuration, request.Items,
                 request.TargetDirectory, token);
@@ -100,12 +101,12 @@ public sealed class TransferViewModel(
                 }
             }, token);
 
-            await TransferFilesAsync(plan, result, "Downloading", async (entry, progress, ct) =>
+            await TransferFilesAsync(plan, result, "StatusDownloadFile", async (entry, progress, ct) =>
             {
                 // Like before: a file the user selected directly does not overwrite an existing local file.
                 if (entry.IsSelectedItem && File.Exists(entry.Target))
                 {
-                    ReportStatus($"File {entry.DisplayName} already exists locally. Skipping...");
+                    ReportStatus(localizer.Format("StatusSkipExistsLocally", entry.DisplayName));
                     return false;
                 }
 
@@ -126,14 +127,14 @@ public sealed class TransferViewModel(
         {
             var configuration = configurationFactory();
 
-            ReportStatus($"Deleting {request.Items.Count} item(s)...");
+            ReportStatus(localizer.Format("StatusDeletingCount", request.Items.Count));
             StaticFileLogger.LogInformation($"Attempting to delete {request.Items.Count} items");
 
             foreach (var item in request.Items)
             {
                 try
                 {
-                    ReportStatus($"Deleting {item.Name}...");
+                    ReportStatus(localizer.Format("StatusDeletingItem", item.Name));
 
                     if (item.IsDirectory)
                     {
@@ -160,22 +161,22 @@ public sealed class TransferViewModel(
                     StaticFileLogger.LogError($"Failed to delete {item.Name}: {ex.Message}");
                     result.FailCount++;
                     result.FailedItems.Add(item.Name);
-                    ReportStatus($"Error deleting '{item.Name}': {ex.Message}");
+                    ReportStatus(localizer.Format("StatusDeleteItemError", item.Name, ex.Message));
                 }
             }
 
             ReportStatus(result.SuccessCount > 0
-                ? $"Delete complete: {result.SuccessCount} succeeded, {result.FailCount} failed"
-                : "Delete failed");
+                ? localizer.Format("StatusDeleteComplete", result.SuccessCount, result.FailCount)
+                : localizer.GetString("StatusDeleteFailed"));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            ReportStatus(LocalizationService.Instance.GetString("TransferCancelled"));
+            ReportStatus(localizer.GetString("TransferCancelled"));
             StaticFileLogger.LogInformation("Delete cancelled by user");
         }
         catch (Exception ex)
         {
-            ReportStatus($"Delete operation failed: {ex.Message}");
+            ReportStatus(localizer.Format("StatusDeleteOperationFailed", ex.Message));
             StaticFileLogger.LogError($"Delete operation failed: {ex.Message}");
         }
         finally
@@ -199,19 +200,20 @@ public sealed class TransferViewModel(
         {
             await run(result, cancellationToken);
 
+            // Keys per operation: StatusUploadComplete / StatusDownloadComplete, ...Finished, ...Failed.
             ReportStatus(result.FailCount == 0 && result.SuccessCount + result.SkippedCount > 0
-                ? $"{operation} complete: {result.SuccessCount} succeeded, {result.SkippedCount} skipped"
-                : $"{operation} finished: {result.SuccessCount} succeeded, {result.FailCount} failed, " +
-                  $"{result.SkippedCount} skipped" + FormatFailedItems(result));
+                ? localizer.Format($"Status{operation}Complete", result.SuccessCount, result.SkippedCount)
+                : localizer.Format($"Status{operation}Finished", result.SuccessCount, result.FailCount,
+                    result.SkippedCount, FormatFailedItems(result)));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            ReportStatus(LocalizationService.Instance.GetString("TransferCancelled"));
+            ReportStatus(localizer.GetString("TransferCancelled"));
             StaticFileLogger.LogInformation($"{operation} cancelled by user after {result.SuccessCount} file(s)");
         }
         catch (Exception ex)
         {
-            ReportStatus($"{operation} failed: {ex.Message}");
+            ReportStatus(localizer.Format($"Status{operation}Failed", ex.Message));
             StaticFileLogger.LogError($"{operation} failed: {ex.Message}");
         }
         finally
@@ -226,7 +228,7 @@ public sealed class TransferViewModel(
 
     // Each file stands on its own: a failure is recorded with its path and the transfer moves on.
     // Only cancellation stops the whole transfer.
-    private async Task TransferFilesAsync(TransferPlan plan, TransferResult result, string verb,
+    private async Task TransferFilesAsync(TransferPlan plan, TransferResult result, string fileStatusKey,
         Func<TransferEntry, IProgress<double>, CancellationToken, Task<bool>> transferFile,
         CancellationToken cancellationToken)
     {
@@ -242,7 +244,7 @@ public sealed class TransferViewModel(
             var bytesBefore = doneBytes;
             var filesBefore = index;
             CurrentFileProgress = 0;
-            ReportStatus($"{verb} {entry.DisplayName} ({index + 1}/{totalFiles})...");
+            ReportStatus(localizer.Format(fileStatusKey, entry.DisplayName, index + 1, totalFiles));
 
             var fileProgress = new Progress<double>(percent =>
             {
@@ -332,16 +334,12 @@ public sealed class TransferViewModel(
         var code = ex.CompletionCode;
         var reason = code switch
         {
-            "550" => "Access denied or file/folder not found",
-            "553" => "File name not allowed",
-            "450" => "File busy or locked",
-            "451" => "Server error during operation",
-            "502" => "Command not implemented on server",
-            _ => $"FTP error {code}: {ex.Message}"
+            "550" or "553" or "450" or "451" or "502" => localizer.GetString($"FtpReason{code}"),
+            _ => localizer.Format("FtpReasonOther", code, ex.Message)
         };
 
         StaticFileLogger.LogWarning($"FTP delete denied for '{itemName}': {code} - {ex.Message}");
-        ReportStatus($"Cannot delete '{itemName}': {reason}");
+        ReportStatus(localizer.Format("StatusCannotDelete", itemName, reason));
 
         result.FailCount++;
         result.FailedItems.Add(itemName);

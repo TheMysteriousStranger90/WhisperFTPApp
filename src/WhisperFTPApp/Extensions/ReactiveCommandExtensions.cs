@@ -1,8 +1,7 @@
-﻿using System.Globalization;
-using System.Reactive.Disposables;
+﻿using System.Reactive.Disposables;
 using ReactiveUI;
 using WhisperFTPApp.Logger;
-using WhisperFTPApp.Services;
+using WhisperFTPApp.Services.Interfaces;
 
 namespace WhisperFTPApp.Extensions;
 
@@ -16,10 +15,12 @@ internal static class ReactiveCommandExtensions
     /// <remarks>ReactiveCommand delivers ThrownExceptions on the UI thread, so <paramref name="showStatus"/> may touch bound properties.</remarks>
     public static void ReportErrorsTo(
         this CompositeDisposable subscriptions,
+        ILocalizer localizer,
         Action<string> showStatus,
         params IReadOnlyList<(IHandleObservableErrors Command, string Name)> commands)
     {
         ArgumentNullException.ThrowIfNull(subscriptions);
+        ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(showStatus);
         ArgumentNullException.ThrowIfNull(commands);
 
@@ -28,14 +29,8 @@ internal static class ReactiveCommandExtensions
             subscriptions.Add(command.ThrownExceptions.Subscribe(exception =>
             {
                 StaticFileLogger.LogException(exception, $"Command {name} failed");
-                showStatus(FormatError(exception));
+                showStatus(localizer.Format("CommandFailed", exception.Message));
             }));
         }
     }
-
-    internal static string FormatError(Exception exception) =>
-        string.Format(
-            CultureInfo.CurrentCulture,
-            LocalizationService.Instance.GetString("CommandFailed"),
-            exception.Message);
 }
