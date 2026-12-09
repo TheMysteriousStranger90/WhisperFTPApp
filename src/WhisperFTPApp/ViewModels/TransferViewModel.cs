@@ -339,8 +339,10 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
             }
         }
 
-        var files = Directory.GetFiles(directory.FullPath);
-        var dirs = Directory.GetDirectories(directory.FullPath);
+        // Listing a local folder is disk (possibly network) I/O: keep it off the UI thread.
+        var (files, dirs) = await Task.Run(
+            () => (Directory.GetFiles(directory.FullPath), Directory.GetDirectories(directory.FullPath)),
+            cancellationToken);
         var totalItems = files.Length + dirs.Length;
         var currentItem = 0;
 

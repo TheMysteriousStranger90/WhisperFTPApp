@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using ReactiveUI;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 
@@ -18,6 +19,9 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     private FileSystemItem? _selectedLocalItem;
     private FileStats _localFileStats = new();
     private readonly ObservableCollection<FileSystemItem> _selectedLocalItems = new();
+
+    // The refresh in progress; a newer one cancels it so a slow folder cannot overwrite a newer listing.
+    private CancellationTokenSource? _refreshCancellation;
 
     public LocalFileViewModel()
     {
@@ -47,18 +51,13 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         set
         {
             this.RaiseAndSetIfChanged(ref _selectedDrive, value);
-            if (value != null && value.IsReady)
+            if (value != null)
             {
-                try
-                {
-                    LocalCurrentPath = value.RootDirectory.FullName;
-                    _ = RefreshLocalFilesAsync();
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Selected drive: {value.Name}"));
-                }
-                catch (Exception ex)
-                {
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Error accessing drive: {ex.Message}"));
-                }
+                // No DriveInfo.IsReady here: on a network or optical drive it can block the UI for seconds.
+                // A drive that is not ready is reported by the background refresh.
+                LocalCurrentPath = value.RootDirectory.FullName;
+                StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Selected drive: {value.Name}"));
+                _ = RefreshLocalFilesAsync(CancellationToken.None);
             }
         }
     }
@@ -109,13 +108,13 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     {
         if (item == null || !item.IsDirectory) return;
         LocalCurrentPath = item.FullPath;
-        _ = RefreshLocalFilesAsync();
+        _ = RefreshLocalFilesAsync(CancellationToken.None);
     }
 
     private void NavigateToLocalDirectory(string path)
     {
         LocalCurrentPath = path;
-        _ = RefreshLocalFilesAsync();
+        _ = RefreshLocalFilesAsync(CancellationToken.None);
     }
 
     private void NavigateLocalUp()
@@ -148,68 +147,33 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         }
     }
 
-    public Task RefreshLocalFilesAsync(CancellationToken cancellationToken = default)
+    public async Task RefreshLocalFilesAsync(CancellationToken cancellationToken = default)
     {
+        var path = LocalCurrentPath;
+        var previous = _refreshCancellation;
+        var refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _refreshCancellation = refresh;
+
+        if (previous is not null)
+        {
+            await previous.CancelAsync();
+        }
+
         try
         {
-            var items = new List<FileSystemItem>();
-            var currentDir = new DirectoryInfo(LocalCurrentPath);
+            // Disk I/O off the UI thread; the continuation updates bound properties on the UI thread.
+            var items = await Task.Run(() => LocalDirectoryReader.Read(path, refresh.Token), refresh.Token);
 
-            if (currentDir.Parent != null && !string.IsNullOrEmpty(currentDir.Parent.FullName))
-            {
-                items.Add(new FileSystemItem
-                {
-                    Name = "..",
-                    FullPath = currentDir.Parent.FullName,
-                    IsDirectory = true,
-                    Modified = currentDir.Parent.LastWriteTime,
-                    Type = "Directory"
-                });
-            }
-
-            foreach (var dir in currentDir.GetDirectories())
-            {
-                try
-                {
-                    items.Add(new FileSystemItem
-                    {
-                        Name = dir.Name,
-                        FullPath = dir.FullName,
-                        IsDirectory = true,
-                        Modified = dir.LastWriteTime,
-                        Type = "Directory"
-                    });
-                }
-                catch (UnauthorizedAccessException ex)
-                {
-                    StaticFileLogger.LogError($"Access denied: {ex.Message}");
-                }
-            }
-
-            foreach (var file in currentDir.GetFiles())
-            {
-                try
-                {
-                    items.Add(new FileSystemItem
-                    {
-                        Name = file.Name,
-                        FullPath = file.FullName,
-                        IsDirectory = false,
-                        Size = file.Length,
-                        Modified = file.LastWriteTime,
-                        Type = file.Extension
-                    });
-                }
-                catch (UnauthorizedAccessException ex)
-                {
-                    StaticFileLogger.LogError($"Access denied: {ex.Message}");
-                }
-            }
+            // The read may have finished just as a newer refresh started: its result must not win.
+            refresh.Token.ThrowIfCancellationRequested();
 
             LocalItems = new ObservableCollection<FileSystemItem>(items);
             UpdateLocalStats();
-            StatusChanged?.Invoke(this,
-                new StatusChangedEventArgs($"Loaded {items.Count} items from {LocalCurrentPath}"));
+            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Loaded {items.Count} items from {path}"));
+        }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested)
+        {
+            // Superseded by a newer refresh (or cancelled by the caller): keep what is shown.
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -223,8 +187,15 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
             StaticFileLogger.LogError($"Error accessing directory: {ex.Message}");
             LocalItems = new ObservableCollection<FileSystemItem>();
         }
+        finally
+        {
+            if (ReferenceEquals(_refreshCancellation, refresh))
+            {
+                _refreshCancellation = null;
+            }
 
-        return Task.CompletedTask;
+            refresh.Dispose();
+        }
     }
 
     private void UpdateLocalStats()
@@ -240,6 +211,9 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _refreshCancellation?.Cancel();
+        _refreshCancellation?.Dispose();
+        _refreshCancellation = null;
         NavigateLocalUpCommand.Dispose();
         RefreshLocalCommand.Dispose();
         NavigateToLocalDirectoryCommand.Dispose();
