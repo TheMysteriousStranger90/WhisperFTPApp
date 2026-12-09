@@ -73,6 +73,30 @@ public sealed class DatabaseInitializerTests : IDisposable
     }
 
     [Fact]
+    public async Task InitializeAsync_OnConnectionSavedBeforeConnectionOptions_FillsTheOldDefaults()
+    {
+        // Arrange: a connection saved before the AddConnectionOptions migration
+        await using (var legacy = await _contextFactory.CreateDbContextAsync(CancellationToken))
+        {
+            await legacy.Database.ExecuteSqlRawAsync(LegacySchemaSql, CancellationToken);
+            await legacy.Database.ExecuteSqlAsync(
+                $"""INSERT INTO "FtpConnections" ("Name", "Address", "Username", "Password", "LastUsed") VALUES ('Home NAS', 'ftp://192.168.1.10', 'admin', 'encrypted', '2026-01-15 10:30:00')""",
+                CancellationToken);
+        }
+
+        // Act
+        await _initializer.InitializeAsync(CancellationToken);
+
+        // Assert: it reconnects the way every connection used to: port 21, SSL, passive, certificates checked
+        await using var context = await _contextFactory.CreateDbContextAsync(CancellationToken);
+        var connection = await context.FtpConnections.AsNoTracking().SingleAsync(CancellationToken);
+        Assert.Equal(21, connection.Port);
+        Assert.True(connection.EnableSsl);
+        Assert.True(connection.UsePassive);
+        Assert.False(connection.AllowInvalidCertificates);
+    }
+
+    [Fact]
     public async Task InitializeAsync_WhenRunTwice_LeavesDatabaseMigratedAndUsable()
     {
         // Arrange

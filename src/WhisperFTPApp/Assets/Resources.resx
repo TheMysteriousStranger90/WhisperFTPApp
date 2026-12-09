@@ -297,4 +297,19 @@ Networks with open FTP: {2}</value>
     <data name="DeleteCancelled" xml:space="preserve">
     <value>Deletion cancelled</value>
 </data>
+    <data name="Local" xml:space="preserve">
+    <value>Local</value>
+</data>
+    <data name="FtpServersLabel" xml:space="preserve">
+    <value>FTP servers:</value>
+</data>
+    <data name="ScanModeLabel" xml:space="preserve">
+    <value>Scan mode:</value>
+</data>
+    <data name="FoundLabel" xml:space="preserve">
+    <value>Found:</value>
+</data>
+    <data name="FtpServer" xml:space="preserve">
+    <value>FTP server</value>
+</data>
 </root>

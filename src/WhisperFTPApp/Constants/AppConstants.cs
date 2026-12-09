@@ -12,6 +12,7 @@ internal static class AppConstants
     public const string AnonymousFtpEmail = "anonymous@example.com";
 
     public const int DefaultFtpPort = 21;
+    public const int DefaultImplicitFtpsPort = 990;
     public const int DefaultTimeout = 30000;
     public const int DefaultReadWriteTimeout = 60000;
     public const int DefaultBufferSize = 2097152;

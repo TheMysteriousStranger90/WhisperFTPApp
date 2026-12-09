@@ -31,6 +31,9 @@ public sealed class FtpConfiguration
 
     public bool AllowInvalidCertificates { get; init; }
 
+    /// <summary>With <see cref="EnableSsl"/>: TLS from the first byte (ftps://, usually port 990) instead of AUTH TLS.</summary>
+    public bool UseImplicitTls { get; init; }
+
     public FtpConfiguration()
     {
     }

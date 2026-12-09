@@ -83,12 +83,9 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         get => _selectedLocalItem;
         set
         {
+            // Selecting only selects (so folders can be chosen for upload); double-click opens a folder.
             this.RaiseAndSetIfChanged(ref _selectedLocalItem, value);
             UpdateLocalStats();
-            if (value?.IsDirectory == true)
-            {
-                NavigateToLocalDirectory(value.FullPath);
-            }
         }
     }
 
@@ -184,6 +181,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
             refresh.Token.ThrowIfCancellationRequested();
 
             LocalItems = new ObservableCollection<FileSystemItem>(items);
+            ClearSelection();
             UpdateLocalStats();
             StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Loaded {items.Count} items from {path}"));
         }
@@ -212,6 +210,13 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
 
             refresh.Dispose();
         }
+    }
+
+    // The old selection belongs to the previous listing; uploading it would send files the user no longer sees.
+    private void ClearSelection()
+    {
+        _selectedLocalItems.Clear();
+        SelectedLocalItem = null;
     }
 
     private void UpdateLocalStats()

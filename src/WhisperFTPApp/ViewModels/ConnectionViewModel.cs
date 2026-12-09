@@ -7,6 +7,7 @@ using System.Reactive.Subjects;
 using ReactiveUI;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Constants;
+using WhisperFTPApp.Enums;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Logger;
@@ -14,6 +15,7 @@ using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
 using WhisperFTPApp.Services.Interfaces;
 using WhisperFTPApp.Validation;
+using ParsedFtpAddress = WhisperFTPApp.Helpers.FtpAddress;
 
 namespace WhisperFTPApp.ViewModels;
 
@@ -22,6 +24,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     private readonly IFtpService _ftpService;
     private readonly ISettingsService _settingsService;
     private readonly ICertificateTrustStore _certificateTrustStore;
+    private readonly TimeProvider _timeProvider;
     private readonly CompositeDisposable _subscriptions = new();
 
     private string _ftpAddress = string.Empty;
@@ -39,16 +42,19 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     private FtpConnectionEntity? _selectedRecentConnection;
     private readonly ObservableCollection<FtpConnectionEntity> _recentConnections = new();
     private bool _allowInvalidCertificates;
+    private ActiveConnection? _activeConnection;
 
     // Passwords stay plain in memory; ISettingsService encrypts them when they are persisted.
     public ConnectionViewModel(
         IFtpService ftpService,
         ISettingsService settingsService,
-        ICertificateTrustStore certificateTrustStore)
+        ICertificateTrustStore certificateTrustStore,
+        TimeProvider timeProvider)
     {
         _ftpService = ftpService;
         _settingsService = settingsService;
         _certificateTrustStore = certificateTrustStore;
+        _timeProvider = timeProvider;
 
         // Connect, Disconnect and switching to a recent connection all drive the one FTP session:
         // none of them may start while another one runs.
@@ -74,7 +80,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             .InvokeCommand(SwitchConnectionCommand));
 
         CleanCommand = ReactiveCommand.Create(CleanFields);
-        SaveConnectionCommand = ReactiveCommand.CreateFromTask(SaveSuccessfulConnectionAsync);
+        SaveConnectionCommand = ReactiveCommand.CreateFromTask(SaveActiveConnectionAsync);
         DeleteConnectionCommand = ReactiveCommand.CreateFromTask<FtpConnectionEntity>(DeleteConnectionAsync);
         ShowRecentConnectionsCommand = ReactiveCommand.Create(() => { });
 
@@ -194,6 +200,12 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     /// </summary>
     public Interaction<CertificateInfo, bool> ConfirmUntrustedCertificate { get; } = new();
 
+    /// <summary>
+    /// The settings the current session was opened with, or null when not connected. File operations use this
+    /// snapshot, so editing the address or port fields while connected does not redirect them.
+    /// </summary>
+    public FtpConfiguration? ActiveConfiguration => _activeConnection?.Configuration;
+
     public event EventHandler<StatusChangedEventArgs>? StatusChanged;
     public event EventHandler? ConnectionEstablished;
     public event EventHandler? ConnectionLost;
@@ -211,20 +223,22 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             throw new InvalidOperationException(validation.ErrorMessage);
         }
 
-        var uri = new Uri(FtpAddress.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)
-            ? FtpAddress
-            : $"ftp://{FtpAddress}");
-        var baseAddress = $"{uri.Scheme}://{uri.Host}";
+        if (!ParsedFtpAddress.TryParse(FtpAddress, out var address))
+        {
+            throw new InvalidOperationException("Invalid FTP address format");
+        }
 
         return new FtpConfiguration
         {
-            FtpAddress = baseAddress,
+            FtpAddress = address.Host,
             Username = Username,
             Password = Password,
-            Port = portNumber,
+            Port = address.ResolvePort(portNumber),
             Timeout = Timeout,
             ReadWriteTimeout = ReadWriteTimeout,
-            EnableSsl = EnableSsl,
+            // ftps:// and ftpes:// ask for TLS whatever the SSL option says.
+            EnableSsl = EnableSsl || address.TlsMode != FtpTlsMode.FromSettings,
+            UseImplicitTls = address.TlsMode == FtpTlsMode.Implicit,
             UsePassive = UsePassive,
             UseBinary = true,
             KeepAlive = true,
@@ -242,6 +256,8 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         {
             StatusChanged?.Invoke(this, new StatusChangedEventArgs("Connecting to FTP server..."));
 
+            // Snapshot the fields: the user may edit them while the connection is being opened.
+            var typedAddress = FtpAddress.Trim();
             var configuration = CreateConfiguration();
             bool isConnected;
             try
@@ -264,14 +280,16 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 
             if (isConnected)
             {
+                _activeConnection = new ActiveConnection(typedAddress, configuration);
                 IsConnected = true;
                 StatusChanged?.Invoke(this, new StatusChangedEventArgs("Connected successfully"));
-                StaticFileLogger.LogInformation($"Successfully connected to {FtpAddress}");
-                await SaveSuccessfulConnectionAsync(cancellationToken).ConfigureAwait(true);
+                StaticFileLogger.LogInformation($"Successfully connected to {configuration.FtpAddress}");
+                await SaveConnectionAsync(_activeConnection, cancellationToken).ConfigureAwait(true);
                 ConnectionEstablished?.Invoke(this, EventArgs.Empty);
                 return true;
             }
 
+            _activeConnection = null;
             IsConnected = false;
             StatusChanged?.Invoke(this,
                 new StatusChangedEventArgs("Failed to connect. Please check your credentials."));
@@ -280,6 +298,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
+            _activeConnection = null;
             IsConnected = false;
             StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Connection error: {ex.Message}"));
             StaticFileLogger.LogError($"Connection error: {ex.Message}");
@@ -306,6 +325,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         try
         {
             await _ftpService.DisconnectAsync(cancellationToken).ConfigureAwait(true);
+            _activeConnection = null;
             IsConnected = false;
             StatusChanged?.Invoke(this, new StatusChangedEventArgs("Disconnected from FTP server"));
             StaticFileLogger.LogInformation("Successfully disconnected from FTP server");
@@ -327,17 +347,25 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         StatusChanged?.Invoke(this, new StatusChangedEventArgs("Fields cleared"));
     }
 
-    private async Task SaveSuccessfulConnectionAsync(CancellationToken cancellationToken = default)
+    private Task SaveActiveConnectionAsync(CancellationToken cancellationToken) =>
+        _activeConnection is null ? Task.CompletedTask : SaveConnectionAsync(_activeConnection, cancellationToken);
+
+    private async Task SaveConnectionAsync(ActiveConnection active, CancellationToken cancellationToken)
     {
         try
         {
+            var configuration = active.Configuration;
             var connection = new FtpConnectionEntity
             {
-                Name = FtpAddress,
-                Address = FtpAddress,
-                Username = Username,
-                Password = Password,
-                LastUsed = DateTime.UtcNow
+                Name = active.TypedAddress,
+                Address = active.TypedAddress,
+                Username = configuration.Username,
+                Password = configuration.Password,
+                LastUsed = _timeProvider.GetUtcNow().UtcDateTime,
+                Port = configuration.Port,
+                EnableSsl = configuration.EnableSsl,
+                UsePassive = configuration.UsePassive,
+                AllowInvalidCertificates = configuration.AllowInvalidCertificates
             };
 
             var connections = _recentConnections.ToList();
@@ -374,6 +402,10 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             FtpAddress = connection.Address;
             Username = connection.Username;
             Password = connection.Password;
+            Port = connection.Port.ToString(CultureInfo.InvariantCulture);
+            EnableSsl = connection.EnableSsl;
+            UsePassive = connection.UsePassive;
+            AllowInvalidCertificates = connection.AllowInvalidCertificates;
 
             if (string.IsNullOrEmpty(connection.Password))
             {

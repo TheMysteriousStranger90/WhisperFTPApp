@@ -44,6 +44,29 @@ public sealed class RemoteFileViewModelRefreshTests : IDisposable
     }
 
     [Fact]
+    public async Task RefreshDirectoryAsync_ClearsTheSelectionOfThePreviousListing()
+    {
+        // Arrange
+        _viewModel.CurrentDirectory = "/pub";
+        var first = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+        _ftpService.CompleteListing("/pub", "a.txt");
+        await first.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+        var selected = _viewModel.FtpItems.Single();
+        _viewModel.SelectedFtpItem = selected;
+        _viewModel.SelectedFtpItems.Add(selected);
+        _viewModel.CurrentDirectory = "/other";
+
+        // Act
+        var second = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+        _ftpService.CompleteListing("/other", "b.txt");
+        await second.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        // Assert: Download or Delete would otherwise act on items that are no longer shown
+        Assert.Null(_viewModel.SelectedFtpItem);
+        Assert.Empty(_viewModel.SelectedFtpItems);
+    }
+
+    [Fact]
     public async Task RefreshDirectoryAsync_TwiceForTheSameFolder_DoesNotDuplicateItems()
     {
         // Arrange

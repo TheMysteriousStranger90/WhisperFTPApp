@@ -288,4 +288,22 @@
     <data name="DeleteCancelled" xml:space="preserve">
     <value>Удаление отменено</value>
 </data>
+    <data name="Local" xml:space="preserve">
+    <value>Локальный</value>
+</data>
+    <data name="FtpServersLabel" xml:space="preserve">
+    <value>FTP-серверов:</value>
+</data>
+    <data name="ScanModeLabel" xml:space="preserve">
+    <value>Режим сканирования:</value>
+</data>
+    <data name="FoundLabel" xml:space="preserve">
+    <value>Найдено:</value>
+</data>
+    <data name="FtpServer" xml:space="preserve">
+    <value>FTP-сервер</value>
+</data>
+    <data name="SSL" xml:space="preserve">
+    <value>SSL</value>
+</data>
 </root>

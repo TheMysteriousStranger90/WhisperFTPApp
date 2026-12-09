@@ -29,10 +29,9 @@
                                 <Image Source="{Binding Converter={x:Static global:AssetPathConverter.Instance}}"
                                        Stretch="UniformToFill"
                                        RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                <!-- ConverterParameter is not bindable in Avalonia; the item container knows if it is selected. -->
                                 <Border Background="#40000000"
-                                        IsVisible="{Binding $self.DataContext, 
-                                              Converter={StaticResource StringEqualsConverter},
-                                              ConverterParameter={Binding $parent[ListBox].SelectedItem}}"
+                                        IsVisible="{Binding $parent[ListBoxItem].IsSelected}"
                                         VerticalAlignment="Bottom"
                                         Padding="8,4">
                                     <TextBlock Text="{DynamicResource Selected}" Foreground="White" />

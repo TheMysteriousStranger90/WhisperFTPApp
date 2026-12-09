@@ -3,6 +3,7 @@
              xmlns:viewModels="clr-namespace:WhisperFTPApp.ViewModels"
              xmlns:behaviors="clr-namespace:WhisperFTPApp.Behaviors"
              xmlns:navigations="using:WhisperFTPApp.Models.Navigations"
+             xmlns:models="using:WhisperFTPApp.Models"
              xmlns:i="using:Avalonia.Xaml.Interactivity"
              xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
              x:DataType="viewModels:MainWindowViewModel"
@@ -69,12 +70,12 @@
                                          SelectionMode="Single"
                                          SelectedItem="{Binding Connection.SelectedRecentConnection}">
                                     <ListBox.ItemTemplate>
-                                        <DataTemplate>
+                                        <DataTemplate x:DataType="models:FtpConnectionEntity">
                                             <Grid ColumnDefinitions="*, Auto">
                                                 <TextBlock Text="{Binding Address}"
                                                            VerticalAlignment="Center" />
                                                 <Button Grid.Column="1"
-                                                        Command="{Binding $parent[Window].((viewModels:MainWindowViewModel)DataContext).Connection.DeleteConnectionCommand}"
+                                                        Command="{Binding $parent[ListBox].((viewModels:MainWindowViewModel)DataContext).Connection.DeleteConnectionCommand}"
                                                         CommandParameter="{Binding}"
                                                         Background="Transparent"
                                                         Margin="8,0,0,0">

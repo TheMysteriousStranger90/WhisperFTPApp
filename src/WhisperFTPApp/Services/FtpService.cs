@@ -2,6 +2,7 @@
 using FluentFTP;
 using FluentFTP.Exceptions;
 using WhisperFTPApp.Configurations;
+using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services.Interfaces;
@@ -221,7 +222,9 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
                 .ConfigureAwait(false);
             await using var testClient = CreateClient(configuration,
                 new CertificateValidator(host, configuration.Port, trustedThumbprints, timeProvider));
-            testClient.Config.EncryptionMode = FtpEncryptionMode.Explicit;
+            testClient.Config.EncryptionMode = configuration.UseImplicitTls
+                ? FtpEncryptionMode.Implicit
+                : FtpEncryptionMode.Explicit;
 
             await testClient.Connect(cancellationToken).ConfigureAwait(false);
 
@@ -267,15 +270,23 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
             var client = session.Client;
             var items = await client.GetListing(path, cancellationToken).ConfigureAwait(false);
 
-            var result = items.Select(item => new FileSystemItem
+            var result = new List<FileSystemItem>(items.Length);
+            foreach (var item in items)
             {
-                Name = item.Name,
-                FullPath = item.FullName,
-                IsDirectory = item.Type == FtpObjectType.Directory,
-                Size = item.Size,
-                Modified = item.Modified,
-                Type = item.Type == FtpObjectType.Directory ? "Directory" : Path.GetExtension(item.Name)
-            }).ToList();
+                var isDirectory = item.Type == FtpObjectType.Directory
+                                  || (item.Type == FtpObjectType.Link
+                                      && await IsDirectoryLinkAsync(client, path, item, cancellationToken)
+                                          .ConfigureAwait(false));
+                result.Add(new FileSystemItem
+                {
+                    Name = item.Name,
+                    FullPath = item.FullName,
+                    IsDirectory = isDirectory,
+                    Size = isDirectory ? 0 : item.Size,
+                    Modified = item.Modified,
+                    Type = isDirectory ? "Directory" : Path.GetExtension(item.Name)
+                });
+            }
 
             StaticFileLogger.LogInformation($"Listed {result.Count} items in directory {path}");
             return result;
@@ -864,9 +875,31 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
     }
 
     private static string GetHost(FtpConfiguration configuration) =>
-        new Uri(configuration.FtpAddress.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)
-            ? configuration.FtpAddress
-            : $"ftp://{configuration.FtpAddress}").Host;
+        FtpAddress.TryParse(configuration.FtpAddress, out var address)
+            ? address.Host
+            : throw new ArgumentException($"Invalid FTP address '{configuration.FtpAddress}'", nameof(configuration));
+
+    // A symbolic link lists as "Link" whatever it points to. FluentFTP 55 cannot dereference it in the listing,
+    // so ask the server whether the target is a folder (one CWD per link). A broken link counts as a file.
+    private static async Task<bool> IsDirectoryLinkAsync(AsyncFtpClient client, string directory, FtpListItem link,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(link.LinkTarget))
+        {
+            return false;
+        }
+
+        var target = link.LinkTarget.StartsWith('/') ? link.LinkTarget : RemotePath.Combine(directory, link.LinkTarget);
+        try
+        {
+            return await client.DirectoryExists(target, cancellationToken).ConfigureAwait(false);
+        }
+        catch (FtpCommandException ex)
+        {
+            StaticFileLogger.LogWarning($"Could not resolve link {link.FullName} -> {link.LinkTarget}: {ex.Message}");
+            return false;
+        }
+    }
 
     private async Task<IReadOnlySet<string>> LoadTrustedThumbprintsAsync(FtpConfiguration configuration, string host,
         CancellationToken cancellationToken)
@@ -898,7 +931,9 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
 
         if (configuration.EnableSsl)
         {
-            client.Config.EncryptionMode = FtpEncryptionMode.Explicit;
+            client.Config.EncryptionMode = configuration.UseImplicitTls
+                ? FtpEncryptionMode.Implicit
+                : FtpEncryptionMode.Explicit;
 
             client.Config.ValidateAnyCertificate = configuration.AllowInvalidCertificates;
 

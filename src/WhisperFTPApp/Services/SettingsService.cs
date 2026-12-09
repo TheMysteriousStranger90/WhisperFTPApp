@@ -58,7 +58,11 @@ internal sealed class SettingsService(
                     Address = connection.Address,
                     Username = connection.Username,
                     Password = encryptedPasswords[i],
-                    LastUsed = connection.LastUsed
+                    LastUsed = connection.LastUsed,
+                    Port = connection.Port,
+                    EnableSsl = connection.EnableSsl,
+                    UsePassive = connection.UsePassive,
+                    AllowInvalidCertificates = connection.AllowInvalidCertificates
                 };
                 context.FtpConnections.Add(entity);
             }
@@ -69,6 +73,10 @@ internal sealed class SettingsService(
                 entity.Username = connection.Username;
                 entity.Password = encryptedPasswords[i];
                 entity.LastUsed = connection.LastUsed;
+                entity.Port = connection.Port;
+                entity.EnableSsl = connection.EnableSsl;
+                entity.UsePassive = connection.UsePassive;
+                entity.AllowInvalidCertificates = connection.AllowInvalidCertificates;
             }
 
             kept.Add(entity);
@@ -106,7 +114,11 @@ internal sealed class SettingsService(
             Address = e.Address,
             Username = e.Username,
             Password = ReadStoredPassword(e),
-            LastUsed = e.LastUsed
+            LastUsed = e.LastUsed,
+            Port = e.Port,
+            EnableSsl = e.EnableSsl,
+            UsePassive = e.UsePassive,
+            AllowInvalidCertificates = e.AllowInvalidCertificates
         }).ToList();
     }
 

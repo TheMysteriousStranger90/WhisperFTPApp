@@ -34,6 +34,41 @@ public sealed class LocalFileViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task SelectedLocalItem_WhenAFolderIsSelected_StaysInTheCurrentFolder()
+    {
+        // Arrange
+        Directory.CreateDirectory(Path.Combine(_directory.Path, "photos"));
+        _viewModel.LocalCurrentPath = _directory.Path;
+        await _viewModel.RefreshLocalFilesAsync(CancellationToken);
+
+        // Act: a single click selects the folder (double-click opens it)
+        _viewModel.SelectedLocalItem = _viewModel.LocalItems.Single(i => i.Name == "photos");
+
+        // Assert: the old code navigated into it, so a folder could never be selected for upload
+        Assert.Equal(_directory.Path, _viewModel.LocalCurrentPath);
+        Assert.Equal("photos", _viewModel.SelectedLocalItem?.Name);
+    }
+
+    [Fact]
+    public async Task RefreshLocalFilesAsync_ClearsTheSelectionOfThePreviousListing()
+    {
+        // Arrange
+        await File.WriteAllTextAsync(Path.Combine(_directory.Path, "a.txt"), "1", CancellationToken);
+        _viewModel.LocalCurrentPath = _directory.Path;
+        await _viewModel.RefreshLocalFilesAsync(CancellationToken);
+        var selected = _viewModel.LocalItems.Single(i => i.Name == "a.txt");
+        _viewModel.SelectedLocalItem = selected;
+        _viewModel.SelectedLocalItems.Add(selected);
+
+        // Act
+        await _viewModel.RefreshLocalFilesAsync(CancellationToken);
+
+        // Assert: Upload would otherwise send items that are no longer in the list
+        Assert.Null(_viewModel.SelectedLocalItem);
+        Assert.Empty(_viewModel.SelectedLocalItems);
+    }
+
+    [Fact]
     public async Task RefreshLocalFilesAsync_WhenANewerRefreshStarts_ShowsOnlyTheNewerFolder()
     {
         // Arrange

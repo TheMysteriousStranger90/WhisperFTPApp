@@ -9,6 +9,8 @@ public sealed class FtpConnectionValidatorTests
     [InlineData("ftp://ftp.example.com")]
     [InlineData("FTP://ftp.example.com")]
     [InlineData("192.168.1.10")]
+    [InlineData("ftps://ftp.example.com")]
+    [InlineData("ftpes://ftp.example.com:2121")]
     public void Validate_WithValidInput_ReturnsSuccess(string address)
     {
         // Act
@@ -83,6 +85,17 @@ public sealed class FtpConnectionValidatorTests
         // Assert
         Assert.False(result.IsValid);
         Assert.Equal("Invalid FTP address format", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void Validate_WithAnotherProtocol_ReturnsProtocolError()
+    {
+        // Act
+        var result = FtpConnectionValidator.Validate("http://example.com", "user", "secret", 21);
+
+        // Assert
+        Assert.False(result.IsValid);
+        Assert.Equal("Address must use FTP protocol", result.ErrorMessage);
     }
 
     [Theory]

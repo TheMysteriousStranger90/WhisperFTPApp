@@ -167,6 +167,8 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
             Address = "127.0.0.1",
             Username = "user",
             Password = "secret",
+            Port = port,
+            EnableSsl = false,
         };
         using var accepted = await listener.AcceptTcpClientAsync(CancellationToken);
 
@@ -174,6 +176,125 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
         Assert.False(await viewModel.ConnectCommand.CanExecute.FirstAsync());
         Assert.True(await viewModel.SwitchConnectionCommand.IsExecuting.FirstAsync());
         await _ftpService.DisposeAsync(); // closes the hanging connection so the switch can finish
+    }
+
+    [Fact]
+    public void SelectedRecentConnection_RestoresTheSavedConnectionOptions()
+    {
+        // Arrange: the empty password stops before connecting, so only the fields change
+        using var viewModel = CreateViewModel();
+        var connection = new FtpConnectionEntity
+        {
+            Name = "Old NAS",
+            Address = "192.168.1.20",
+            Username = "admin",
+            Password = string.Empty,
+            Port = 2121,
+            EnableSsl = false,
+            UsePassive = false,
+            AllowInvalidCertificates = true,
+        };
+
+        // Act
+        viewModel.SelectedRecentConnection = connection;
+
+        // Assert: the old code kept whatever port and SSL options the fields happened to hold
+        Assert.Equal("2121", viewModel.Port);
+        Assert.False(viewModel.EnableSsl);
+        Assert.False(viewModel.UsePassive);
+        Assert.True(viewModel.AllowInvalidCertificates);
+    }
+
+    [Fact]
+    public void CreateConfiguration_WithFtpsAddress_UsesImplicitTlsOnPort990()
+    {
+        // Arrange
+        using var viewModel = CreateViewModel();
+        viewModel.FtpAddress = "ftps://ftp.example.com";
+        viewModel.EnableSsl = false;
+
+        // Act
+        var configuration = viewModel.CreateConfiguration();
+
+        // Assert: the old code turned every address into ftp://host and connected with explicit TLS on 21
+        Assert.Equal("ftp.example.com", configuration.FtpAddress);
+        Assert.Equal(990, configuration.Port);
+        Assert.True(configuration.EnableSsl);
+        Assert.True(configuration.UseImplicitTls);
+    }
+
+    [Fact]
+    public void CreateConfiguration_WithPortInTheAddress_UsesThatPort()
+    {
+        // Arrange
+        using var viewModel = CreateViewModel();
+        viewModel.FtpAddress = "ftp://ftp.example.com:2121";
+
+        // Act
+        var configuration = viewModel.CreateConfiguration();
+
+        // Assert
+        Assert.Equal("ftp.example.com", configuration.FtpAddress);
+        Assert.Equal(2121, configuration.Port);
+        Assert.False(configuration.UseImplicitTls);
+    }
+
+    [Fact]
+    public async Task ActiveConfiguration_WhenFieldsChangeAfterConnecting_KeepsTheConnectedServer()
+    {
+        // Arrange
+        using var certificate = TestCertificates.CreateSelfSigned("localhost");
+        await using var server = new FakeFtpsServer(certificate);
+        using var viewModel = CreateViewModel(server.Port);
+        viewModel.AllowInvalidCertificates = true;
+        Assert.True(await viewModel.ConnectCommand.Execute());
+
+        // Act: the user starts typing another address while connected
+        viewModel.FtpAddress = "other.example.com";
+        viewModel.Port = "2121";
+
+        // Assert: uploads and listings used to re-read the fields and target the half-typed server
+        Assert.Equal("127.0.0.1", viewModel.ActiveConfiguration?.FtpAddress);
+        Assert.Equal(server.Port, viewModel.ActiveConfiguration?.Port);
+    }
+
+    [Fact]
+    public async Task ConnectCommand_WhenConnected_SavesTheConnectionWithItsOptions()
+    {
+        // Arrange
+        using var certificate = TestCertificates.CreateSelfSigned("localhost");
+        await using var server = new FakeFtpsServer(certificate);
+        using var viewModel = CreateViewModel(server.Port);
+        viewModel.AllowInvalidCertificates = true;
+        viewModel.UsePassive = false;
+
+        // Act
+        Assert.True(await viewModel.ConnectCommand.Execute());
+
+        // Assert
+        var saved = Assert.Single(await _settingsService.LoadConnectionsAsync(CancellationToken));
+        Assert.Equal("127.0.0.1", saved.Address);
+        Assert.Equal(server.Port, saved.Port);
+        Assert.True(saved.EnableSsl);
+        Assert.False(saved.UsePassive);
+        Assert.True(saved.AllowInvalidCertificates);
+    }
+
+    [Fact]
+    public async Task DisconnectCommand_ClearsTheActiveConfiguration()
+    {
+        // Arrange
+        using var certificate = TestCertificates.CreateSelfSigned("localhost");
+        await using var server = new FakeFtpsServer(certificate);
+        using var viewModel = CreateViewModel(server.Port);
+        viewModel.AllowInvalidCertificates = true;
+        Assert.True(await viewModel.ConnectCommand.Execute());
+
+        // Act
+        await viewModel.DisconnectCommand.Execute();
+
+        // Assert
+        Assert.Null(viewModel.ActiveConfiguration);
     }
 
     [Theory]
@@ -186,6 +307,10 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     [InlineData("CertProblemExpired")]
     [InlineData("CertTrustButton")]
     [InlineData("CommandFailed")]
+    [InlineData("Local")]
+    [InlineData("FtpServersLabel")]
+    [InlineData("ScanModeLabel")]
+    [InlineData("FtpServer")]
     public void NewStrings_AreTranslatedToRussian(string key)
     {
         // Act
@@ -199,7 +324,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     }
 
     private ConnectionViewModel CreateViewModel(int port = 21) =>
-        new(_ftpService, _settingsService, _trustStore)
+        new(_ftpService, _settingsService, _trustStore, TimeProvider.System)
         {
             FtpAddress = "127.0.0.1",
             Username = "user",

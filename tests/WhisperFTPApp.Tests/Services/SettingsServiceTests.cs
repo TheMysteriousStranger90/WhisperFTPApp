@@ -376,6 +376,27 @@ public sealed class SettingsServiceTests : IAsyncLifetime
         return stored.Password;
     }
 
+    [Fact]
+    public async Task LoadConnectionsAsync_AfterSave_ReturnsTheConnectionOptions()
+    {
+        // Arrange
+        var connection = CreateConnection("Old NAS", "192.168.1.20", "admin", "secret");
+        connection.Port = 2121;
+        connection.EnableSsl = false;
+        connection.UsePassive = false;
+        connection.AllowInvalidCertificates = true;
+        await _service.SaveConnectionsAsync([connection], CancellationToken);
+
+        // Act
+        var loaded = Assert.Single(await _service.LoadConnectionsAsync(CancellationToken));
+
+        // Assert
+        Assert.Equal(2121, loaded.Port);
+        Assert.False(loaded.EnableSsl);
+        Assert.False(loaded.UsePassive);
+        Assert.True(loaded.AllowInvalidCertificates);
+    }
+
     private static FtpConnectionEntity CreateConnection(string name, string address, string username, string password) =>
         new()
         {

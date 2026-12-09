@@ -97,6 +97,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
 
     public void ClearItems()
     {
+        ClearSelection();
         _ftpItems.Clear();
         UpdateRemoteStats();
     }
@@ -128,6 +129,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
             // A newer refresh may have started while this listing was on the wire: its result must not win.
             refresh.Token.ThrowIfCancellationRequested();
 
+            ClearSelection();
             _ftpItems.Clear();
             foreach (var item in items)
             {
@@ -224,6 +226,13 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
             path = Path.Combine(path, part).Replace('\\', '/');
             _breadcrumbs.Add(new BreadcrumbItem(path, part));
         }
+    }
+
+    // The old selection belongs to the previous listing; downloading or deleting it would act on hidden items.
+    private void ClearSelection()
+    {
+        _selectedFtpItems.Clear();
+        SelectedFtpItem = null;
     }
 
     private void UpdateRemoteStats()

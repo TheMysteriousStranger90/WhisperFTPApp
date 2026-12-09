@@ -15,8 +15,38 @@
         <Setter Property="CornerRadius" Value="4" />
     </Style>
 
-    <Style Selector="Button:pointerover">
+    <!-- Fluent sets the hover background on the template's ContentPresenter, so a setter on Button itself loses. -->
+    <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="#000" />
+    </Style>
+
+    <!-- Breadcrumbs and other text-like buttons -->
+    <Style Selector="Button.link">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="4,2" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#30FFFFFF" />
+    </Style>
+
+    <!-- The main action of a panel -->
+    <Style Selector="Button.primary">
+        <Setter Property="Background" Value="{DynamicResource SystemAccentColor}" />
+    </Style>
+
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SystemAccentColorDark1}" />
+    </Style>
+
+    <!-- Destructive actions such as Delete -->
+    <Style Selector="Button.danger">
+        <Setter Property="Background" Value="#8B1A1A" />
+    </Style>
+
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#B22222" />
     </Style>
 
     <Style Selector="TextBox">
@@ -57,7 +87,7 @@
         <Setter Property="Background" Value="Transparent"/>
     </Style>
         
-    <Style Selector="Button.navButton:pointerover">
+    <Style Selector="Button.navButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource SystemAccentColorLight1}"/>
     </Style>
 </Styles>

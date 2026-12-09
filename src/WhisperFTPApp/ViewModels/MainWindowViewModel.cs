@@ -5,6 +5,7 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Avalonia.Controls;
 using ReactiveUI;
+using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Models.Transfer;
@@ -40,17 +41,20 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         ISettingsService settingsService,
         IBackgroundService backgroundService,
         IWifiScannerService scannerService,
-        ICertificateTrustStore certificateTrustStore)
+        ICertificateTrustStore certificateTrustStore,
+        TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(ftpService);
         ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(backgroundService);
         ArgumentNullException.ThrowIfNull(scannerService);
 
-        _connectionViewModel = new ConnectionViewModel(ftpService, settingsService, certificateTrustStore);
+        _connectionViewModel =
+            new ConnectionViewModel(ftpService, settingsService, certificateTrustStore, timeProvider);
         _localFileViewModel = new LocalFileViewModel();
-        _remoteFileViewModel = new RemoteFileViewModel(ftpService, () => _connectionViewModel.CreateConfiguration());
-        _transferViewModel = new TransferViewModel(ftpService, () => _connectionViewModel.CreateConfiguration());
+        // File operations use the settings the session was opened with, not whatever the fields hold now.
+        _remoteFileViewModel = new RemoteFileViewModel(ftpService, GetActiveConfiguration);
+        _transferViewModel = new TransferViewModel(ftpService, GetActiveConfiguration);
 
         _connectionViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
         _localFileViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
@@ -320,6 +324,10 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             await cancellation.CancelAsync().ConfigureAwait(true);
         }
     }
+
+    private FtpConfiguration GetActiveConfiguration() =>
+        _connectionViewModel.ActiveConfiguration
+        ?? throw new InvalidOperationException("Not connected to an FTP server");
 
     public void Dispose()
     {

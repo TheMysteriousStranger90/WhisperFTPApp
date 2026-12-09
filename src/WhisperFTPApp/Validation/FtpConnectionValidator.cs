@@ -1,4 +1,6 @@
-﻿namespace WhisperFTPApp.Validation;
+﻿using WhisperFTPApp.Helpers;
+
+namespace WhisperFTPApp.Validation;
 
 internal static class FtpConnectionValidator
 {
@@ -16,15 +18,10 @@ internal static class FtpConnectionValidator
         if (port < 1 || port > 65535)
             return ValidationResult.Error("Port must be between 1 and 65535");
 
-        var testAddress = address.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)
-            ? address
-            : $"ftp://{address}";
-
-        if (!Uri.TryCreate(testAddress, UriKind.Absolute, out var uri))
-            return ValidationResult.Error("Invalid FTP address format");
-
-        if (uri.Scheme != Uri.UriSchemeFtp)
-            return ValidationResult.Error("Address must use FTP protocol");
+        if (!FtpAddress.TryParse(address, out _, out var unsupportedScheme))
+            return ValidationResult.Error(unsupportedScheme
+                ? "Address must use FTP protocol"
+                : "Invalid FTP address format");
 
         return ValidationResult.Success();
     }
