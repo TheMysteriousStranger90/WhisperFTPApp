@@ -271,4 +271,30 @@ Networks with open FTP: {2}</value>
     <data name="CommandFailed" xml:space="preserve">
     <value>Operation failed: {0}</value>
 </data>
+    <data name="TransferCancelled" xml:space="preserve">
+    <value>Transfer cancelled. Files that were already transferred were kept.</value>
+</data>
+    <data name="CancelTransfer" xml:space="preserve">
+    <value>Cancel</value>
+</data>
+    <data name="ProgressTotal" xml:space="preserve">
+    <value>Total progress</value>
+</data>
+    <data name="ProgressCurrentFile" xml:space="preserve">
+    <value>Current file</value>
+</data>
+    <data name="DeleteConfirmTitle" xml:space="preserve">
+    <value>Delete from server</value>
+</data>
+    <data name="DeleteConfirmMessage" xml:space="preserve">
+    <value>Delete {0} item(s) from the server? This cannot be undone.
+
+{1}</value>
+</data>
+    <data name="DeleteConfirmButton" xml:space="preserve">
+    <value>Delete</value>
+</data>
+    <data name="DeleteCancelled" xml:space="preserve">
+    <value>Deletion cancelled</value>
+</data>
 </root>

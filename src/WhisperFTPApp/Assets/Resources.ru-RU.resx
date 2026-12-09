@@ -262,4 +262,30 @@
     <data name="CommandFailed" xml:space="preserve">
     <value>Операция не выполнена: {0}</value>
 </data>
+    <data name="TransferCancelled" xml:space="preserve">
+    <value>Передача отменена. Уже переданные файлы сохранены.</value>
+</data>
+    <data name="CancelTransfer" xml:space="preserve">
+    <value>Отменить</value>
+</data>
+    <data name="ProgressTotal" xml:space="preserve">
+    <value>Общий прогресс</value>
+</data>
+    <data name="ProgressCurrentFile" xml:space="preserve">
+    <value>Текущий файл</value>
+</data>
+    <data name="DeleteConfirmTitle" xml:space="preserve">
+    <value>Удаление с сервера</value>
+</data>
+    <data name="DeleteConfirmMessage" xml:space="preserve">
+    <value>Удалить с сервера элементов: {0}? Это действие нельзя отменить.
+
+{1}</value>
+</data>
+    <data name="DeleteConfirmButton" xml:space="preserve">
+    <value>Удалить</value>
+</data>
+    <data name="DeleteCancelled" xml:space="preserve">
+    <value>Удаление отменено</value>
+</data>
 </root>

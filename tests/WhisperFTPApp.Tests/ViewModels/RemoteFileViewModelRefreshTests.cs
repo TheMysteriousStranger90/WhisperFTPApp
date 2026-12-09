@@ -6,7 +6,7 @@ namespace WhisperFTPApp.Tests.ViewModels;
 /// <summary>Overlapping refreshes of the remote list, with listings answered in an order chosen by the test.</summary>
 public sealed class RemoteFileViewModelRefreshTests : IDisposable
 {
-    private readonly FakeListingFtpService _ftpService = new();
+    private readonly FakeFtpService _ftpService = new();
     private readonly RemoteFileViewModel _viewModel;
 
     public RemoteFileViewModelRefreshTests()

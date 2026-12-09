@@ -1,4 +1,5 @@
 ﻿using System.Reactive;
+using System.Globalization;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
@@ -31,6 +32,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private readonly ScanWindowViewModel _scanViewModel;
     private readonly CompositeDisposable _subscriptions = new();
 
+    // Cancels the running upload, download or delete; set only while one runs.
+    private CancellationTokenSource? _transferCancellation;
+
     public MainWindowViewModel(
         IFtpService ftpService,
         ISettingsService settingsService,
@@ -56,7 +60,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         _connectionViewModel.ConnectionEstablished += async (_, _) =>
         {
             _remoteFileViewModel.ClearItems();
-            await _remoteFileViewModel.RefreshDirectoryAsync();
+            await _remoteFileViewModel.RefreshDirectoryAsync(CancellationToken.None);
         };
 
         _connectionViewModel.ConnectionLost += (_, _) => { _remoteFileViewModel.ClearItems(); };
@@ -68,9 +72,10 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         var canTransfer = this.WhenAnyValue(x => x.Connection.IsConnected)
             .CombineLatest(transferRunning, (connected, running) => connected && !running);
 
-        UploadCommand = ReactiveCommand.CreateFromTask(UploadSelectedAsync, canTransfer);
-        DownloadCommand = ReactiveCommand.CreateFromTask(DownloadSelectedAsync, canTransfer);
-        DeleteCommand = ReactiveCommand.CreateFromTask(DeleteSelectedAsync, canTransfer);
+        UploadCommand = ReactiveCommand.CreateFromTask(ct => RunCancellableAsync(UploadSelectedAsync, ct), canTransfer);
+        DownloadCommand = ReactiveCommand.CreateFromTask(ct => RunCancellableAsync(DownloadSelectedAsync, ct), canTransfer);
+        DeleteCommand = ReactiveCommand.CreateFromTask(ct => RunCancellableAsync(DeleteSelectedAsync, ct), canTransfer);
+        CancelTransferCommand = ReactiveCommand.CreateFromTask(CancelTransferAsync, transferRunning);
 
         _subscriptions.Add(UploadCommand.IsExecuting
             .CombineLatest(DownloadCommand.IsExecuting, DeleteCommand.IsExecuting, (u, d, r) => u || d || r)
@@ -112,6 +117,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             (UploadCommand, nameof(UploadCommand)),
             (DownloadCommand, nameof(DownloadCommand)),
             (DeleteCommand, nameof(DeleteCommand)),
+            (CancelTransferCommand, nameof(CancelTransferCommand)),
             (ShowMainViewCommand, nameof(ShowMainViewCommand)),
             (ShowSettingsCommand, nameof(ShowSettingsCommand)),
             (ShowScanViewCommand, nameof(ShowScanViewCommand)));
@@ -147,6 +153,10 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     }
 
     public ReactiveCommand<Unit, Unit> UploadCommand { get; }
+    public ReactiveCommand<Unit, Unit> CancelTransferCommand { get; }
+
+    /// <summary>Yes/no questions for the user (e.g. "delete from the server?"); the view shows them as a dialog.</summary>
+    public Interaction<ConfirmationRequest, bool> ConfirmAction { get; } = new();
     public ReactiveCommand<Unit, Unit> DownloadCommand { get; }
     public ReactiveCommand<Unit, Unit> DeleteCommand { get; }
     public ReactiveCommand<Unit, Unit> ShowMainViewCommand { get; }
@@ -185,7 +195,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         var request = new TransferRequest(itemsToUpload, targetDirectory);
 
         await _transferViewModel.UploadAsync(request, cancellationToken).ConfigureAwait(true);
-        await _remoteFileViewModel.RefreshDirectoryAsync(cancellationToken).ConfigureAwait(true);
+
+        // Also after a cancel: show what reached the server.
+        await _remoteFileViewModel.RefreshDirectoryAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
     private async Task DownloadSelectedAsync(CancellationToken cancellationToken = default)
@@ -215,7 +227,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         var request = new TransferRequest(itemsToDownload, _localFileViewModel.LocalCurrentPath);
 
         await _transferViewModel.DownloadAsync(request, cancellationToken).ConfigureAwait(true);
-        await _localFileViewModel.RefreshLocalFilesAsync(cancellationToken).ConfigureAwait(true);
+
+        // Also after a cancel: show what reached the disk.
+        await _localFileViewModel.RefreshLocalFilesAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
     private async Task DeleteSelectedAsync(CancellationToken cancellationToken = default)
@@ -242,16 +256,76 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             return;
         }
 
+        if (!await ConfirmAsync(CreateDeleteConfirmation(itemsToDelete)).ConfigureAwait(true))
+        {
+            StatusMessage = LocalizationService.Instance.GetString("DeleteCancelled");
+            return;
+        }
+
         var request = new DeleteRequest(itemsToDelete);
 
         await _transferViewModel.DeleteAsync(request, cancellationToken).ConfigureAwait(true);
 
         _remoteFileViewModel.SelectedFtpItems.Clear();
-        await _remoteFileViewModel.RefreshDirectoryAsync(cancellationToken).ConfigureAwait(true);
+        await _remoteFileViewModel.RefreshDirectoryAsync(CancellationToken.None).ConfigureAwait(true);
+    }
+
+    private static ConfirmationRequest CreateDeleteConfirmation(List<FileSystemItem> items)
+    {
+        var localization = LocalizationService.Instance;
+        var names = string.Join(Environment.NewLine, items.Take(5).Select(i => $"• {i.Name}"));
+        if (items.Count > 5)
+        {
+            names += $"{Environment.NewLine}…";
+        }
+
+        return new ConfirmationRequest(
+            localization.GetString("DeleteConfirmTitle"),
+            string.Format(CultureInfo.CurrentCulture, localization.GetString("DeleteConfirmMessage"), items.Count, names),
+            localization.GetString("DeleteConfirmButton"),
+            localization.GetString("CertCancelButton"));
+    }
+
+    // No dialog registered (e.g. in tests) means "no": never delete without an answer.
+    private async Task<bool> ConfirmAsync(ConfirmationRequest request)
+    {
+        try
+        {
+            return await ConfirmAction.Handle(request);
+        }
+        catch (UnhandledInteractionException<ConfirmationRequest, bool>)
+        {
+            return false;
+        }
+    }
+
+    private async Task RunCancellableAsync(Func<CancellationToken, Task> transfer, CancellationToken cancellationToken)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _transferCancellation = cancellation;
+        try
+        {
+            await transfer(cancellation.Token).ConfigureAwait(true);
+        }
+        finally
+        {
+            _transferCancellation = null;
+        }
+    }
+
+    private async Task CancelTransferAsync()
+    {
+        if (_transferCancellation is { } cancellation)
+        {
+            await cancellation.CancelAsync().ConfigureAwait(true);
+        }
     }
 
     public void Dispose()
     {
+        _transferCancellation?.Cancel();
+        _transferCancellation?.Dispose();
+        _transferCancellation = null;
         _subscriptions.Dispose();
         _backgroundSubscription.Dispose();
         _settingsViewModel.Dispose();
@@ -259,9 +333,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         _connectionViewModel.Dispose();
         _localFileViewModel.Dispose();
         _remoteFileViewModel.Dispose();
-        _transferViewModel.Dispose();
 
         UploadCommand.Dispose();
+        CancelTransferCommand.Dispose();
         DownloadCommand.Dispose();
         DeleteCommand.Dispose();
         ShowMainViewCommand.Dispose();

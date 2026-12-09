@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:WhisperFTPApp.Models"
+        x:Class="WhisperFTPApp.Views.ConfirmationDialog"
+        x:DataType="models:ConfirmationRequest"
+        Title="{Binding Title}"
+        Width="460"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+    <StackPanel Margin="20" Spacing="16">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+
+        <!-- Cancel is the default button: pressing Enter must never confirm a destructive action. -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="{Binding ConfirmText}" Click="OnConfirmClick" />
+            <Button Content="{Binding CancelText}" Click="OnCancelClick" IsDefault="True" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

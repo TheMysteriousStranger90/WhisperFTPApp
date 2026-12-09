@@ -1,25 +1,35 @@
-﻿using Avalonia.Controls;
+﻿using System.Reactive.Disposables;
+using Avalonia.Controls;
+using ReactiveUI;
 using WhisperFTPApp.ViewModels;
 
 namespace WhisperFTPApp.Views;
 
 internal sealed partial class MainView : UserControl
 {
-    private IDisposable? _certificateHandler;
+    private CompositeDisposable? _dialogHandlers;
 
     public MainView()
     {
         InitializeComponent();
     }
 
-    // Showing a dialog is a view concern: the view model only raises the interaction.
+    // Showing dialogs is a view concern: the view models only raise interactions.
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
 
-        _certificateHandler?.Dispose();
-        _certificateHandler = (DataContext as MainWindowViewModel)?.Connection.ConfirmUntrustedCertificate
-            .RegisterHandler(async interaction =>
+        _dialogHandlers?.Dispose();
+        _dialogHandlers = null;
+
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        _dialogHandlers =
+        [
+            viewModel.Connection.ConfirmUntrustedCertificate.RegisterHandler(async interaction =>
             {
                 var trusted = false;
                 if (TopLevel.GetTopLevel(this) is Window owner)
@@ -28,6 +38,17 @@ internal sealed partial class MainView : UserControl
                 }
 
                 interaction.SetOutput(trusted);
-            });
+            }),
+            viewModel.ConfirmAction.RegisterHandler(async interaction =>
+            {
+                var confirmed = false;
+                if (TopLevel.GetTopLevel(this) is Window owner)
+                {
+                    confirmed = await new ConfirmationDialog(interaction.Input).ShowDialog<bool>(owner);
+                }
+
+                interaction.SetOutput(confirmed);
+            }),
+        ];
     }
 }

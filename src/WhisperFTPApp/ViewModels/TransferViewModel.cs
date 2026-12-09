@@ -1,33 +1,26 @@
-﻿using System.Net;
-using System.Reactive;
-using FluentFTP.Exceptions;
+﻿using FluentFTP.Exceptions;
 using ReactiveUI;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
-using WhisperFTPApp.Models;
 using WhisperFTPApp.Models.Transfer;
+using WhisperFTPApp.Services;
 using WhisperFTPApp.Services.Interfaces;
 
 namespace WhisperFTPApp.ViewModels;
 
-public sealed class TransferViewModel : ReactiveObject, IDisposable
+/// <summary>
+/// Uploads, downloads and deletes. A transfer is planned first (every folder walked into a flat list of files),
+/// then run file by file: each file succeeds, fails or is skipped on its own, and the overall progress is
+/// measured in bytes. Cancelling stops after the current file's transfer is aborted.
+/// </summary>
+public sealed class TransferViewModel(IFtpService ftpService, Func<FtpConfiguration> configurationFactory)
+    : ReactiveObject
 {
-    private readonly IFtpService _ftpService;
-    private readonly Func<FtpConfiguration> _configurationFactory;
-
     private bool _isTransferring;
-    private double _transferProgress;
-
-    public TransferViewModel(IFtpService ftpService, Func<FtpConfiguration> configurationFactory)
-    {
-        _ftpService = ftpService;
-        _configurationFactory = configurationFactory;
-
-        UploadCommand = ReactiveCommand.CreateFromTask<TransferRequest>(UploadAsync);
-        DownloadCommand = ReactiveCommand.CreateFromTask<TransferRequest>(DownloadAsync);
-        DeleteCommand = ReactiveCommand.CreateFromTask<DeleteRequest>(DeleteAsync);
-    }
+    private double _overallProgress;
+    private double _currentFileProgress;
 
     public bool IsTransferring
     {
@@ -35,113 +28,53 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _isTransferring, value);
     }
 
-    public double TransferProgress
+    /// <summary>0–100 over all files of the running transfer, weighted by size.</summary>
+    public double OverallProgress
     {
-        get => _transferProgress;
-        set => this.RaiseAndSetIfChanged(ref _transferProgress, value);
+        get => _overallProgress;
+        set => this.RaiseAndSetIfChanged(ref _overallProgress, value);
     }
 
-    public ReactiveCommand<TransferRequest, Unit> UploadCommand { get; }
-    public ReactiveCommand<TransferRequest, Unit> DownloadCommand { get; }
-    public ReactiveCommand<DeleteRequest, Unit> DeleteCommand { get; }
+    /// <summary>0–100 for the file being transferred right now.</summary>
+    public double CurrentFileProgress
+    {
+        get => _currentFileProgress;
+        set => this.RaiseAndSetIfChanged(ref _currentFileProgress, value);
+    }
 
     public event EventHandler<StatusChangedEventArgs>? StatusChanged;
 
-    public async Task<TransferResult> UploadAsync(TransferRequest request,
-        CancellationToken cancellationToken = default)
+    public async Task<TransferResult> UploadAsync(TransferRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        IsTransferring = true;
-        StaticFileLogger.LogInformation($"Starting upload operation");
-
-        var result = new TransferResult();
-
-        try
+        return await RunTransferAsync("Upload", async (result, token) =>
         {
-            var configuration = _configurationFactory();
-            var progress = new Progress<double>(p => TransferProgress = p);
+            var configuration = configurationFactory();
+            ReportStatus("Preparing upload...");
 
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Uploading {request.Items.Count} item(s)..."));
+            var plan = await Task.Run(
+                () => TransferPlanner.PlanUpload(request.Items, request.TargetDirectory, token), token);
+            AddPlanningFailures(plan, result);
 
-            for (int i = 0; i < request.Items.Count; i++)
+            foreach (var directory in plan.Directories)
             {
-                var item = request.Items[i];
-                try
-                {
-                    var remotePath = Path.Combine(request.TargetDirectory, item.Name).Replace('\\', '/');
-
-                    if (!item.IsDirectory &&
-                        await _ftpService.FileExistsAsync(configuration, remotePath, cancellationToken)
-                            .ConfigureAwait(true))
-                    {
-                        var existingSize = await _ftpService.GetFileSizeAsync(
-                            configuration, remotePath, cancellationToken).ConfigureAwait(true);
-
-                        var existingModified = await _ftpService.GetFileModifiedTimeAsync(
-                            configuration, remotePath, cancellationToken).ConfigureAwait(true);
-
-                        var sizeText = existingSize is { } size ? $"{size} bytes" : "unknown";
-                        var modifiedText = existingModified is { } modified ? $"{modified:g}" : "unknown";
-                        StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                            $"File {item.Name} already exists (Size: {sizeText}, Modified: {modifiedText}). Skipping..."));
-                        result.SkippedCount++;
-                        await Task.Delay(1000, cancellationToken).ConfigureAwait(true);
-                        continue;
-                    }
-
-                    if (item.IsDirectory)
-                    {
-                        await UploadDirectoryAsync(configuration, item, request.TargetDirectory, progress,
-                                cancellationToken)
-                            .ConfigureAwait(true);
-                    }
-                    else
-                    {
-                        StatusChanged?.Invoke(this,
-                            new StatusChangedEventArgs($"Uploading {item.Name} ({i + 1}/{request.Items.Count})..."));
-                        await _ftpService.UploadFileAsync(
-                                configuration, item.FullPath, remotePath, progress, cancellationToken)
-                            .ConfigureAwait(true);
-                    }
-
-                    result.SuccessCount++;
-                    ((IProgress<double>)progress).Report((double)(i + 1) / request.Items.Count * 100);
-                }
-                catch (IOException ex)
-                {
-                    StaticFileLogger.LogError($"Failed to upload {item.Name}: {ex.Message}");
-                    result.FailCount++;
-                    result.FailedItems.Add(item.Name);
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                        $"Failed to upload '{item.Name}' after retries: {ex.Message}"));
-                }
-                catch (Exception ex)
-                {
-                    StaticFileLogger.LogError($"Failed to upload {item.Name}: {ex.Message}");
-                    result.FailCount++;
-                    result.FailedItems.Add(item.Name);
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                        $"Error uploading '{item.Name}': {ex.Message}"));
-                }
+                await CreateRemoteDirectoryAsync(configuration, directory, token);
             }
 
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs(result.SuccessCount > 0
-                ? $"Upload complete: {result.SuccessCount} succeeded, {result.FailCount} failed"
-                : "Upload failed"));
-        }
-        catch (Exception ex)
-        {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Upload failed: {ex.Message}"));
-            StaticFileLogger.LogError($"Upload failed: {ex.Message}");
-        }
-        finally
-        {
-            IsTransferring = false;
-            TransferProgress = 0;
-        }
+            await TransferFilesAsync(plan, result, "Uploading", async (entry, progress, ct) =>
+            {
+                // Like before: a file the user selected directly is not overwritten on the server.
+                if (entry.IsSelectedItem && await ftpService.FileExistsAsync(configuration, entry.Target, ct))
+                {
+                    ReportStatus($"File {entry.DisplayName} already exists on the server. Skipping...");
+                    return false;
+                }
 
-        return result;
+                await ftpService.UploadFileAsync(configuration, entry.Source, entry.Target, progress, ct);
+                return true;
+            }, token);
+        }, cancellationToken);
     }
 
     public async Task<TransferResult> DownloadAsync(TransferRequest request,
@@ -149,87 +82,36 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        IsTransferring = true;
-        StaticFileLogger.LogInformation($"Starting download operation");
-
-        var result = new TransferResult();
-
-        try
+        return await RunTransferAsync("Download", async (result, token) =>
         {
-            var configuration = _configurationFactory();
-            var progress = new Progress<double>(p => TransferProgress = p);
+            var configuration = configurationFactory();
+            ReportStatus("Preparing download...");
 
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Downloading {request.Items.Count} item(s)..."));
+            var plan = await TransferPlanner.PlanDownloadAsync(ftpService, configuration, request.Items,
+                request.TargetDirectory, token);
+            AddPlanningFailures(plan, result);
 
-            for (int i = 0; i < request.Items.Count; i++)
+            await Task.Run(() =>
             {
-                var item = request.Items[i];
-                try
+                foreach (var directory in plan.Directories)
                 {
-                    var localPath = Path.Combine(request.TargetDirectory, item.Name);
-
-                    if (!item.IsDirectory && File.Exists(localPath))
-                    {
-                        var localInfo = new FileInfo(localPath);
-                        StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                            $"File {item.Name} already exists locally (Size: {localInfo.Length} bytes). Skipping..."));
-                        result.SkippedCount++;
-                        await Task.Delay(1000, cancellationToken).ConfigureAwait(true);
-                        continue;
-                    }
-
-                    if (item.IsDirectory)
-                    {
-                        await DownloadDirectoryAsync(configuration, item, request.TargetDirectory, progress,
-                                cancellationToken)
-                            .ConfigureAwait(true);
-                    }
-                    else
-                    {
-                        StatusChanged?.Invoke(this,
-                            new StatusChangedEventArgs($"Downloading {item.Name} ({i + 1}/{request.Items.Count})..."));
-                        await _ftpService.DownloadFileAsync(
-                                configuration, item.FullPath, localPath, progress, cancellationToken)
-                            .ConfigureAwait(true);
-                    }
-
-                    result.SuccessCount++;
-                    ((IProgress<double>)progress).Report((double)(i + 1) / request.Items.Count * 100);
+                    Directory.CreateDirectory(directory);
                 }
-                catch (IOException ex)
+            }, token);
+
+            await TransferFilesAsync(plan, result, "Downloading", async (entry, progress, ct) =>
+            {
+                // Like before: a file the user selected directly does not overwrite an existing local file.
+                if (entry.IsSelectedItem && File.Exists(entry.Target))
                 {
-                    StaticFileLogger.LogError($"Failed to download {item.Name}: {ex.Message}");
-                    result.FailCount++;
-                    result.FailedItems.Add(item.Name);
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                        $"Failed to download '{item.Name}' after retries: {ex.Message}"));
+                    ReportStatus($"File {entry.DisplayName} already exists locally. Skipping...");
+                    return false;
                 }
-                catch (Exception ex)
-                {
-                    StaticFileLogger.LogError($"Failed to download {item.Name}: {ex.Message}");
-                    result.FailCount++;
-                    result.FailedItems.Add(item.Name);
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                        $"Error downloading '{item.Name}': {ex.Message}"));
-                }
-            }
 
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs(result.SuccessCount > 0
-                ? $"Download complete: {result.SuccessCount} succeeded, {result.FailCount} failed"
-                : "Download failed"));
-        }
-        catch (Exception ex)
-        {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Download failed: {ex.Message}"));
-            StaticFileLogger.LogError($"Download failed: {ex.Message}");
-        }
-        finally
-        {
-            IsTransferring = false;
-            TransferProgress = 0;
-        }
-
-        return result;
+                await ftpService.DownloadFileAsync(configuration, entry.Source, entry.Target, progress, ct);
+                return true;
+            }, token);
+        }, cancellationToken);
     }
 
     public async Task<DeleteResult> DeleteAsync(DeleteRequest request, CancellationToken cancellationToken = default)
@@ -241,30 +123,32 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
 
         try
         {
-            var configuration = _configurationFactory();
+            var configuration = configurationFactory();
 
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Deleting {request.Items.Count} item(s)..."));
+            ReportStatus($"Deleting {request.Items.Count} item(s)...");
             StaticFileLogger.LogInformation($"Attempting to delete {request.Items.Count} items");
 
             foreach (var item in request.Items)
             {
                 try
                 {
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Deleting {item.Name}..."));
+                    ReportStatus($"Deleting {item.Name}...");
 
                     if (item.IsDirectory)
                     {
-                        await _ftpService.DeleteDirectoryAsync(configuration, item.FullPath, cancellationToken)
-                            .ConfigureAwait(true);
+                        await ftpService.DeleteDirectoryAsync(configuration, item.FullPath, cancellationToken);
                     }
                     else
                     {
-                        await _ftpService.DeleteFileAsync(configuration, item.FullPath, cancellationToken)
-                            .ConfigureAwait(true);
+                        await ftpService.DeleteFileAsync(configuration, item.FullPath, cancellationToken);
                     }
 
                     result.SuccessCount++;
                     StaticFileLogger.LogInformation($"Successfully deleted: {item.Name}");
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
                 }
                 catch (FtpCommandException ex)
                 {
@@ -275,18 +159,22 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
                     StaticFileLogger.LogError($"Failed to delete {item.Name}: {ex.Message}");
                     result.FailCount++;
                     result.FailedItems.Add(item.Name);
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                        $"Error deleting '{item.Name}': {ex.Message}"));
+                    ReportStatus($"Error deleting '{item.Name}': {ex.Message}");
                 }
             }
 
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs(result.SuccessCount > 0
+            ReportStatus(result.SuccessCount > 0
                 ? $"Delete complete: {result.SuccessCount} succeeded, {result.FailCount} failed"
-                : "Delete failed"));
+                : "Delete failed");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ReportStatus(LocalizationService.Instance.GetString("TransferCancelled"));
+            StaticFileLogger.LogInformation("Delete cancelled by user");
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Delete operation failed: {ex.Message}"));
+            ReportStatus($"Delete operation failed: {ex.Message}");
             StaticFileLogger.LogError($"Delete operation failed: {ex.Message}");
         }
         finally
@@ -296,6 +184,147 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
 
         return result;
     }
+
+    private async Task<TransferResult> RunTransferAsync(string operation,
+        Func<TransferResult, CancellationToken, Task> run, CancellationToken cancellationToken)
+    {
+        IsTransferring = true;
+        OverallProgress = 0;
+        CurrentFileProgress = 0;
+        StaticFileLogger.LogInformation($"Starting operation: {operation}");
+
+        var result = new TransferResult();
+        try
+        {
+            await run(result, cancellationToken);
+
+            ReportStatus(result.FailCount == 0 && result.SuccessCount + result.SkippedCount > 0
+                ? $"{operation} complete: {result.SuccessCount} succeeded, {result.SkippedCount} skipped"
+                : $"{operation} finished: {result.SuccessCount} succeeded, {result.FailCount} failed, " +
+                  $"{result.SkippedCount} skipped" + FormatFailedItems(result));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            ReportStatus(LocalizationService.Instance.GetString("TransferCancelled"));
+            StaticFileLogger.LogInformation($"{operation} cancelled by user after {result.SuccessCount} file(s)");
+        }
+        catch (Exception ex)
+        {
+            ReportStatus($"{operation} failed: {ex.Message}");
+            StaticFileLogger.LogError($"{operation} failed: {ex.Message}");
+        }
+        finally
+        {
+            IsTransferring = false;
+            OverallProgress = 0;
+            CurrentFileProgress = 0;
+        }
+
+        return result;
+    }
+
+    // Each file stands on its own: a failure is recorded with its path and the transfer moves on.
+    // Only cancellation stops the whole transfer.
+    private async Task TransferFilesAsync(TransferPlan plan, TransferResult result, string verb,
+        Func<TransferEntry, IProgress<double>, CancellationToken, Task<bool>> transferFile,
+        CancellationToken cancellationToken)
+    {
+        var totalBytes = plan.TotalBytes;
+        var totalFiles = plan.Files.Count;
+        long doneBytes = 0;
+
+        for (var index = 0; index < totalFiles; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var entry = plan.Files[index];
+            var bytesBefore = doneBytes;
+            var filesBefore = index;
+            CurrentFileProgress = 0;
+            ReportStatus($"{verb} {entry.DisplayName} ({index + 1}/{totalFiles})...");
+
+            var fileProgress = new Progress<double>(percent =>
+            {
+                var fraction = Math.Clamp(percent, 0, 100) / 100;
+                CurrentFileProgress = fraction * 100;
+                OverallProgress = CalculateOverall(bytesBefore + (long)(entry.Size * fraction), filesBefore + fraction,
+                    totalBytes, totalFiles);
+            });
+
+            try
+            {
+                if (await transferFile(entry, fileProgress, cancellationToken))
+                {
+                    result.SuccessCount++;
+                }
+                else
+                {
+                    result.SkippedCount++;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                StaticFileLogger.LogError($"Failed to transfer {entry.DisplayName}: {ex.Message}");
+                result.FailCount++;
+                result.FailedItems.Add(entry.DisplayName);
+            }
+
+            doneBytes += entry.Size;
+            OverallProgress = CalculateOverall(doneBytes, index + 1, totalBytes, totalFiles);
+        }
+    }
+
+    // By bytes when sizes are known; by file count when the server reported none.
+    internal static double CalculateOverall(long doneBytes, double doneFiles, long totalBytes, int totalFiles)
+    {
+        if (totalBytes > 0)
+        {
+            return Math.Clamp(doneBytes * 100.0 / totalBytes, 0, 100);
+        }
+
+        return totalFiles > 0 ? Math.Clamp(doneFiles * 100.0 / totalFiles, 0, 100) : 0;
+    }
+
+    private async Task CreateRemoteDirectoryAsync(FtpConfiguration configuration, string directory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ftpService.CreateDirectoryAsync(configuration, directory, cancellationToken);
+        }
+        catch (FtpCommandException ex)
+        {
+            // Usually "550: already exists". If it is really denied, the uploads into it fail and are reported.
+            StaticFileLogger.LogInformation($"Could not create {directory} ({ex.CompletionCode}); continuing");
+        }
+    }
+
+    private static void AddPlanningFailures(TransferPlan plan, TransferResult result)
+    {
+        foreach (var failure in plan.Failures)
+        {
+            StaticFileLogger.LogError($"Cannot read {failure.DisplayName}: {failure.Reason}");
+            result.FailCount++;
+            result.FailedItems.Add(failure.DisplayName);
+        }
+    }
+
+    private static string FormatFailedItems(TransferResult result)
+    {
+        if (result.FailedItems.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var more = result.FailedItems.Count > 3 ? ", ..." : string.Empty;
+        return $" ({string.Join(", ", result.FailedItems.Take(3))}{more})";
+    }
+
+    private void ReportStatus(string message) => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message));
 
     private void HandleFluentFtpException(FtpCommandException ex, string itemName, DeleteResult result)
     {
@@ -311,123 +340,9 @@ public sealed class TransferViewModel : ReactiveObject, IDisposable
         };
 
         StaticFileLogger.LogWarning($"FTP delete denied for '{itemName}': {code} - {ex.Message}");
-        StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-            $"Cannot delete '{itemName}': {reason}"));
+        ReportStatus($"Cannot delete '{itemName}': {reason}");
 
         result.FailCount++;
         result.FailedItems.Add(itemName);
-    }
-
-    private async Task UploadDirectoryAsync(
-        FtpConfiguration config,
-        FileSystemItem directory,
-        string remotePath,
-        IProgress<double> progress,
-        CancellationToken cancellationToken)
-    {
-        var targetPath = Path.Combine(remotePath, directory.Name).Replace('\\', '/');
-
-        try
-        {
-            await _ftpService.CreateDirectoryAsync(config, targetPath, cancellationToken).ConfigureAwait(true);
-        }
-        catch (WebException ex) when (ex.Response is FtpWebResponse ftpResponse)
-        {
-            if (ftpResponse.StatusCode != FtpStatusCode.ActionNotTakenFileUnavailable)
-            {
-                StaticFileLogger.LogWarning($"Directory creation issue: {ftpResponse.StatusCode}");
-            }
-        }
-
-        // Listing a local folder is disk (possibly network) I/O: keep it off the UI thread.
-        var (files, dirs) = await Task.Run(
-            () => (Directory.GetFiles(directory.FullPath), Directory.GetDirectories(directory.FullPath)),
-            cancellationToken);
-        var totalItems = files.Length + dirs.Length;
-        var currentItem = 0;
-
-        foreach (var file in files)
-        {
-            try
-            {
-                var fileName = Path.GetFileName(file);
-                var remoteFilePath = Path.Combine(targetPath, fileName).Replace('\\', '/');
-                StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Uploading {fileName}..."));
-
-                await _ftpService.UploadFileAsync(config, file, remoteFilePath, progress, cancellationToken)
-                    .ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                StaticFileLogger.LogError($"Error uploading {Path.GetFileName(file)}: {ex.Message}");
-            }
-
-            currentItem++;
-            progress.Report((double)currentItem / totalItems * 100);
-        }
-
-        foreach (var dir in dirs)
-        {
-            var subDir = new FileSystemItem
-            {
-                Name = Path.GetFileName(dir),
-                FullPath = dir,
-                IsDirectory = true
-            };
-            await UploadDirectoryAsync(config, subDir, targetPath, progress, cancellationToken).ConfigureAwait(true);
-            currentItem++;
-            progress.Report((double)currentItem / totalItems * 100);
-        }
-    }
-
-    private async Task DownloadDirectoryAsync(
-        FtpConfiguration config,
-        FileSystemItem directory,
-        string localPath,
-        IProgress<double> progress,
-        CancellationToken cancellationToken)
-    {
-        var targetPath = Path.Combine(localPath, directory.Name);
-        Directory.CreateDirectory(targetPath);
-
-        var items = await _ftpService.ListDirectoryAsync(config, directory.FullPath, cancellationToken)
-            .ConfigureAwait(true);
-
-        var totalItems = items.Count();
-        var currentItem = 0;
-
-        foreach (var item in items)
-        {
-            try
-            {
-                if (item.IsDirectory)
-                {
-                    await DownloadDirectoryAsync(config, item, targetPath, progress, cancellationToken)
-                        .ConfigureAwait(true);
-                }
-                else
-                {
-                    var itemPath = Path.Combine(targetPath, item.Name);
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Downloading {item.Name}..."));
-
-                    await _ftpService.DownloadFileAsync(config, item.FullPath, itemPath, progress, cancellationToken)
-                        .ConfigureAwait(true);
-                }
-            }
-            catch (Exception ex)
-            {
-                StaticFileLogger.LogError($"Error downloading {item.Name}: {ex.Message}");
-            }
-
-            currentItem++;
-            progress.Report((double)currentItem / totalItems * 100);
-        }
-    }
-
-    public void Dispose()
-    {
-        UploadCommand.Dispose();
-        DownloadCommand.Dispose();
-        DeleteCommand.Dispose();
     }
 }

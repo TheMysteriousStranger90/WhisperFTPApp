@@ -130,9 +130,18 @@
                 </Panel>
                 <TextBlock Text="{Binding StatusMessage}" FontSize="14"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <ProgressBar Value="{Binding Transfer.TransferProgress}"
-                             Maximum="100" Width="200" Height="8"
-                             IsVisible="{Binding Transfer.IsTransferring}" />
+                <StackPanel Spacing="4" VerticalAlignment="Center" IsVisible="{Binding Transfer.IsTransferring}">
+                    <ProgressBar Value="{Binding Transfer.OverallProgress}"
+                                 Maximum="100" Width="200" Height="8"
+                                 ToolTip.Tip="{DynamicResource ProgressTotal}" />
+                    <ProgressBar Value="{Binding Transfer.CurrentFileProgress}"
+                                 Maximum="100" Width="200" Height="4"
+                                 ToolTip.Tip="{DynamicResource ProgressCurrentFile}" />
+                </StackPanel>
+                <Button Command="{Binding CancelTransferCommand}"
+                        Content="{DynamicResource CancelTransfer}"
+                        VerticalAlignment="Center"
+                        IsVisible="{Binding Transfer.IsTransferring}" />
             </StackPanel>
         </Border>
 
