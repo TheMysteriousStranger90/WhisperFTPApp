@@ -132,6 +132,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     [InlineData("CertProblemUntrusted")]
     [InlineData("CertProblemExpired")]
     [InlineData("CertTrustButton")]
+    [InlineData("CommandFailed")]
     public void NewStrings_AreTranslatedToRussian(string key)
     {
         // Act

@@ -1,11 +1,13 @@
 ﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Reactive;
+using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using ReactiveUI;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Constants;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
@@ -19,6 +21,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     private readonly IFtpService _ftpService;
     private readonly ISettingsService _settingsService;
     private readonly ICertificateTrustStore _certificateTrustStore;
+    private readonly CompositeDisposable _subscriptions = new();
 
     private string _ftpAddress = string.Empty;
     private string _username = string.Empty;
@@ -58,6 +61,15 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         SaveConnectionCommand = ReactiveCommand.CreateFromTask(SaveSuccessfulConnectionAsync);
         DeleteConnectionCommand = ReactiveCommand.CreateFromTask<FtpConnectionEntity>(DeleteConnectionAsync);
         ShowRecentConnectionsCommand = ReactiveCommand.Create(() => { });
+
+        _subscriptions.ReportErrorsTo(
+            message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
+            (ConnectCommand, nameof(ConnectCommand)),
+            (DisconnectCommand, nameof(DisconnectCommand)),
+            (CleanCommand, nameof(CleanCommand)),
+            (SaveConnectionCommand, nameof(SaveConnectionCommand)),
+            (DeleteConnectionCommand, nameof(DeleteConnectionCommand)),
+            (ShowRecentConnectionsCommand, nameof(ShowRecentConnectionsCommand)));
 
         _ = LoadRecentConnectionsAsync();
     }
@@ -405,6 +417,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _subscriptions.Dispose();
         ConnectCommand.Dispose();
         DisconnectCommand.Dispose();
         CleanCommand.Dispose();

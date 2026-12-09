@@ -259,4 +259,7 @@
     <data name="CertificateNotTrusted" xml:space="preserve">
     <value>Подключение отменено: сертификату сервера не доверили.</value>
 </data>
+    <data name="CommandFailed" xml:space="preserve">
+    <value>Операция не выполнена: {0}</value>
+</data>
 </root>

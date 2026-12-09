@@ -268,4 +268,7 @@ Networks with open FTP: {2}</value>
     <data name="CertificateNotTrusted" xml:space="preserve">
     <value>Connection cancelled: the server certificate was not trusted.</value>
 </data>
+    <data name="CommandFailed" xml:space="preserve">
+    <value>Operation failed: {0}</value>
+</data>
 </root>

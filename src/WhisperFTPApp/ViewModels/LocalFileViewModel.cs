@@ -1,9 +1,11 @@
 ﻿using System.Collections.ObjectModel;
 using System.Reactive;
+using System.Reactive.Disposables;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using ReactiveUI;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
@@ -22,6 +24,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
 
     // The refresh in progress; a newer one cancels it so a slow folder cannot overwrite a newer listing.
     private CancellationTokenSource? _refreshCancellation;
+    private readonly CompositeDisposable _subscriptions = new();
 
     public LocalFileViewModel()
     {
@@ -29,6 +32,13 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         RefreshLocalCommand = ReactiveCommand.CreateFromTask(RefreshLocalFilesAsync);
         NavigateToLocalDirectoryCommand = ReactiveCommand.Create<FileSystemItem>(NavigateToLocalDirectory);
         BrowseCommand = ReactiveCommand.CreateFromTask<Control?>(BrowseFilesAsync);
+
+        _subscriptions.ReportErrorsTo(
+            message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
+            (NavigateLocalUpCommand, nameof(NavigateLocalUpCommand)),
+            (RefreshLocalCommand, nameof(RefreshLocalCommand)),
+            (NavigateToLocalDirectoryCommand, nameof(NavigateToLocalDirectoryCommand)),
+            (BrowseCommand, nameof(BrowseCommand)));
 
         InitializeLocalNavigation();
     }
@@ -119,6 +129,12 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
 
     private void NavigateLocalUp()
     {
+        // Empty when no drive is selected yet; Directory.GetParent("") throws ArgumentException.
+        if (string.IsNullOrWhiteSpace(LocalCurrentPath))
+        {
+            return;
+        }
+
         var parent = Directory.GetParent(LocalCurrentPath);
         if (parent != null)
         {
@@ -211,6 +227,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _subscriptions.Dispose();
         _refreshCancellation?.Cancel();
         _refreshCancellation?.Dispose();
         _refreshCancellation = null;

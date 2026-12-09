@@ -2,7 +2,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Reactive;
+using System.Reactive.Disposables;
 using ReactiveUI;
+using WhisperFTPApp.Events;
+using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Services;
 using WhisperFTPApp.Services.Interfaces;
@@ -10,8 +13,9 @@ using WhisperFTPApp.Settings;
 
 namespace WhisperFTPApp.ViewModels;
 
-internal sealed class SettingsWindowViewModel : ReactiveObject
+internal sealed class SettingsWindowViewModel : ReactiveObject, IDisposable
 {
+    private readonly CompositeDisposable _subscriptions = new();
     private readonly LocalizationService _localizationService;
     private readonly IBackgroundService _backgroundService;
     private readonly ISettingsService _settingsService;
@@ -37,6 +41,8 @@ internal sealed class SettingsWindowViewModel : ReactiveObject
     public static string LogFilePath => StaticFileLogger.LogFolderPath;
 
     public ReactiveCommand<Unit, Unit> OpenLogFolderCommand { get; }
+
+    public event EventHandler<StatusChangedEventArgs>? StatusChanged;
 
     public BackgroundSettings BackgroundSettings { get; } = new();
 
@@ -68,15 +74,21 @@ internal sealed class SettingsWindowViewModel : ReactiveObject
             var path = LogFilePath;
             if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
             {
+                // Process.Start can throw (e.g. Win32Exception when no file manager is registered);
+                // ThrownExceptions below reports it instead of crashing the app.
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = path,
                     UseShellExecute = true,
                     Verb = "open"
-                });
+                })?.Dispose();
                 StaticFileLogger.LogInformation("Log folder opened by user");
             }
         });
+
+        _subscriptions.ReportErrorsTo(
+            message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
+            (OpenLogFolderCommand, nameof(OpenLogFolderCommand)));
 
         _localizationService = localizationService;
         AvailableLanguages =
@@ -110,5 +122,11 @@ internal sealed class SettingsWindowViewModel : ReactiveObject
         {
             StaticFileLogger.LogError($"Error saving language: {ex.Message}");
         }
+    }
+
+    public void Dispose()
+    {
+        _subscriptions.Dispose();
+        OpenLogFolderCommand.Dispose();
     }
 }

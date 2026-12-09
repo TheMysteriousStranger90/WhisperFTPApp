@@ -7,6 +7,7 @@ using System.Reactive.Linq;
 using ReactiveUI;
 using WhisperFTPApp.Enums;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
@@ -80,6 +81,15 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         ExportResultsCommand = ReactiveCommand.CreateFromTask(ExportResultsAsync);
         ClearResultsCommand = ReactiveCommand.Create(ClearResults);
         RefreshNetworkListCommand = ReactiveCommand.Create(RefreshNetworkList);
+
+        _subscriptions.ReportErrorsTo(
+            message => StatusMessage = message,
+            (StartScanCommand, nameof(StartScanCommand)),
+            (StopScanCommand, nameof(StopScanCommand)),
+            (ConnectToFtpServerCommand, nameof(ConnectToFtpServerCommand)),
+            (ExportResultsCommand, nameof(ExportResultsCommand)),
+            (ClearResultsCommand, nameof(ClearResultsCommand)),
+            (RefreshNetworkListCommand, nameof(RefreshNetworkListCommand)));
     }
 
     public ReactiveCommand<Unit, Unit> StartScanCommand { get; }

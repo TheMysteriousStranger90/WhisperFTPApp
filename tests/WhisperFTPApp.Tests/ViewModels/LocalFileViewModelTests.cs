@@ -1,4 +1,5 @@
-﻿using WhisperFTPApp.ViewModels;
+﻿using System.Reactive.Linq;
+using WhisperFTPApp.ViewModels;
 
 namespace WhisperFTPApp.Tests.ViewModels;
 
@@ -51,6 +52,20 @@ public sealed class LocalFileViewModelTests : IDisposable
         // Assert
         Assert.Contains(_viewModel.LocalItems, i => i.Name == "new.txt");
         Assert.DoesNotContain(_viewModel.LocalItems, i => i.Name == "old.txt");
+    }
+
+    [Fact]
+    public async Task NavigateLocalUpCommand_WithoutACurrentFolder_DoesNothingInsteadOfFailing()
+    {
+        // Arrange: no drive selected yet
+        _viewModel.LocalCurrentPath = string.Empty;
+
+        // Act: Directory.GetParent("") used to throw ArgumentException here
+        var exception = await Record.ExceptionAsync(async () => await _viewModel.NavigateLocalUpCommand.Execute());
+
+        // Assert
+        Assert.Null(exception);
+        Assert.Empty(_viewModel.LocalCurrentPath);
     }
 
     [Fact]

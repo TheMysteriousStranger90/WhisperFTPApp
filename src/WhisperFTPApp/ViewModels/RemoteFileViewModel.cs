@@ -1,10 +1,12 @@
 ﻿using System.Collections.ObjectModel;
 using System.Reactive;
+using System.Reactive.Disposables;
 using System.Windows.Input;
 using ReactiveUI;
 using WhisperFTPApp.Commands;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Models.Navigations;
@@ -16,6 +18,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
 {
     private readonly IFtpService _ftpService;
     private readonly Func<FtpConfiguration> _configurationFactory;
+    private readonly CompositeDisposable _subscriptions = new();
 
     private readonly ObservableCollection<FileSystemItem> _ftpItems = new();
     private string _currentDirectory = "/";
@@ -35,6 +38,13 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         NavigateUpCommand = ReactiveCommand.CreateFromTask(NavigateUpAsync);
         NavigateToFolderCommand = ReactiveCommand.CreateFromTask<FileSystemItem>(NavigateToFolderAsync);
         RefreshCommand = ReactiveCommand.CreateFromTask(RefreshDirectoryAsync);
+
+        _subscriptions.ReportErrorsTo(
+            message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
+            (NavigateCommand, nameof(NavigateCommand)),
+            (NavigateUpCommand, nameof(NavigateUpCommand)),
+            (NavigateToFolderCommand, nameof(NavigateToFolderCommand)),
+            (RefreshCommand, nameof(RefreshCommand)));
 
         NavigateToPathCommand = new BreadcrumbNavigationCommand(path =>
         {
@@ -235,6 +245,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _subscriptions.Dispose();
         NavigateCommand.Dispose();
         NavigateUpCommand.Dispose();
         NavigateToFolderCommand.Dispose();

@@ -1,7 +1,9 @@
 ﻿using System.Reactive;
+using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using Avalonia.Controls;
 using ReactiveUI;
+using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Models.Transfer;
 using WhisperFTPApp.Services;
@@ -24,6 +26,8 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private string _backgroundPath = string.Empty;
     private string _statusMessage = string.Empty;
     private readonly IDisposable _backgroundSubscription;
+    private readonly SettingsWindowViewModel _settingsViewModel;
+    private readonly CompositeDisposable _subscriptions = new();
 
     public MainWindowViewModel(
         IFtpService ftpService,
@@ -62,13 +66,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         var localizationService = LocalizationService.Instance;
 
         var mainView = new MainView { DataContext = this };
-        var settingsView = new SettingsView
-        {
-            DataContext = new SettingsWindowViewModel(
-                settingsService,
-                backgroundService,
-                localizationService)
-        };
+        _settingsViewModel = new SettingsWindowViewModel(settingsService, backgroundService, localizationService);
+        _settingsViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
+        var settingsView = new SettingsView { DataContext = _settingsViewModel };
         var scanView = new ScanView { DataContext = new ScanWindowViewModel(scannerService) };
 
         _mainView = mainView;
@@ -91,6 +91,15 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
             CurrentView = _scanView;
             return Unit.Default;
         });
+
+        _subscriptions.ReportErrorsTo(
+            message => StatusMessage = message,
+            (UploadCommand, nameof(UploadCommand)),
+            (DownloadCommand, nameof(DownloadCommand)),
+            (DeleteCommand, nameof(DeleteCommand)),
+            (ShowMainViewCommand, nameof(ShowMainViewCommand)),
+            (ShowSettingsCommand, nameof(ShowSettingsCommand)),
+            (ShowScanViewCommand, nameof(ShowScanViewCommand)));
 
         BackgroundPath = backgroundService.CurrentBackground;
         // BackgroundService publishes from a thread-pool thread; Window.Background is bound to BackgroundPath.
@@ -228,7 +237,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _subscriptions.Dispose();
         _backgroundSubscription.Dispose();
+        _settingsViewModel.Dispose();
         _connectionViewModel.Dispose();
         _localFileViewModel.Dispose();
         _remoteFileViewModel.Dispose();
