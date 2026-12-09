@@ -1,68 +1,45 @@
-﻿using System.Collections.Concurrent;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using WhisperFTPApp.Services;
 
 namespace WhisperFTPApp.Logger;
 
+/// <summary>
+/// The app's log, callable from anywhere. Writes through a <see cref="LogFileWriter"/>: by default the daily files
+/// in <c>%LOCALAPPDATA%\AzioWhisperFTP\Logs</c>; tests point it at a temporary folder with <see cref="Configure"/>.
+/// </summary>
 internal static class StaticFileLogger
 {
     private static readonly Lazy<PathManagerService> _pathManager = new(() => new PathManagerService());
-    private static readonly Lazy<string> _filePath = new(() => _pathManager.Value.GetLogFilePath());
-    private static readonly SemaphoreSlim _writeLock = new(1, 1);
-    private static readonly ConcurrentQueue<string> _logQueue = new();
-    private static readonly Timer _flushTimer = new(FlushLogs, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+    private static readonly Lazy<LogFileWriter> _defaultWriter =
+        new(() => new LogFileWriter(_pathManager.Value.GetLogDirectory(), TimeProvider.System));
+
+    private static LogFileWriter? _configuredWriter;
+
+    static StaticFileLogger()
+    {
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+    }
 
     public static bool IsEnabled { get; set; } = true;
 
     // As Explorer sees it, so "Open log folder" also works in the MSIX package.
     public static string LogFolderPath => _pathManager.Value.ShellAppDataDirectory;
 
-    static StaticFileLogger()
+    private static LogFileWriter Writer => Volatile.Read(ref _configuredWriter) ?? _defaultWriter.Value;
+
+    /// <summary>Sends every later line to <paramref name="writer"/> (tests: a temporary folder).</summary>
+    public static void Configure(LogFileWriter writer)
     {
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
-        GC.KeepAlive(_flushTimer);
+        ArgumentNullException.ThrowIfNull(writer);
+        Volatile.Write(ref _configuredWriter, writer);
     }
 
     private static void Log(LogLevel logLevel, string message)
     {
-        if (!IsEnabled || logLevel == LogLevel.None) return;
-
-        var logEntry = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{logLevel,-11}] {message}";
-        _logQueue.Enqueue(logEntry);
-    }
-
-    // Timer callback: skip this round if another flush is already writing.
-    private static void FlushLogs(object? state)
-    {
-        if (_logQueue.IsEmpty) return;
-
-        WriteQueuedEntries(TimeSpan.Zero);
-    }
-
-    private static void WriteQueuedEntries(TimeSpan lockTimeout)
-    {
-        if (!_writeLock.Wait(lockTimeout)) return;
-
-        try
+        if (IsEnabled && logLevel != LogLevel.None)
         {
-            var entries = new List<string>();
-            while (_logQueue.TryDequeue(out var entry))
-            {
-                entries.Add(entry);
-            }
-
-            if (entries.Count > 0)
-            {
-                File.AppendAllLines(_filePath.Value, entries);
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Logger error: {ex.Message}");
-        }
-        finally
-        {
-            _writeLock.Release();
+            Writer.Write(logLevel, message);
         }
     }
 
@@ -74,15 +51,13 @@ internal static class StaticFileLogger
 
     public static void LogException(Exception ex, string? context = null)
     {
+        ArgumentNullException.ThrowIfNull(ex);
         var message = string.IsNullOrEmpty(context)
             ? $"{ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}"
             : $"{context} - {ex.GetType().Name}: {ex.Message}\n{ex.StackTrace}";
         Log(LogLevel.Error, message);
     }
 
-    /// <summary>
-    /// Writes everything queued so far. Waits for a flush the timer may be running, so the last lines are not
-    /// lost on exit or in a crash handler.
-    /// </summary>
-    public static void Flush() => WriteQueuedEntries(TimeSpan.FromSeconds(2));
+    /// <summary>Writes everything queued so far (exit, crash handlers).</summary>
+    public static void Flush() => Writer.Flush();
 }

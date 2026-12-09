@@ -11,7 +11,7 @@ internal sealed class TestPathManager(string directory) : IPathManager
 
     public string GetDatabasePath() => Path.Combine(AppDataDirectory, "test.db");
 
-    public string GetLogFilePath() => Path.Combine(AppDataDirectory, "test.log");
+    public string GetLogDirectory() => Path.Combine(AppDataDirectory, "Logs");
 
     public string GetSettingsFilePath() => Path.Combine(AppDataDirectory, "settings.json");
 }

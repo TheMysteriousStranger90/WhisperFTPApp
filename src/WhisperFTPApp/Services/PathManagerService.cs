@@ -50,13 +50,9 @@ internal sealed class PathManagerService : IPathManager
         return Path.Combine(dataDirectory, DatabaseFileName);
     }
 
-    public string GetLogFilePath()
-    {
-        var logsDirectory = Path.Combine(AppDataDirectory, LogsFolderName);
-        Directory.CreateDirectory(logsDirectory);
-        var timestamp = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        return Path.Combine(logsDirectory, $"aziowhisperFTP_{timestamp}.log");
-    }
+    // The writer picks the file per day (LogFileWriter): a path computed once at startup kept an app running
+    // past midnight writing into the previous day's file.
+    public string GetLogDirectory() => Path.Combine(AppDataDirectory, LogsFolderName);
 
     public string GetSettingsFilePath()
     {

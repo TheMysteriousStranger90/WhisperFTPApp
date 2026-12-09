@@ -8,6 +8,6 @@ public interface IPathManager
     string ShellAppDataDirectory { get; }
 
     string GetDatabasePath();
-    string GetLogFilePath();
+    string GetLogDirectory();
     string GetSettingsFilePath();
 }
