@@ -32,7 +32,7 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
             new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System, _status, _localizer);
         _localFiles = new LocalFileViewModel(_status, _localizer);
         _fileManager = new FileManagerViewModel(ftp, _connection, _localFiles, _status, _localizer);
-        _scan = new ScanWindowViewModel(new FakeWifiScanner(), _localizer);
+        _scan = new ScanWindowViewModel(new FakeWifiScanner(), _localizer, TimeProvider.System);
         _settingsPage = new SettingsWindowViewModel(_settings, _background, _localizer, _status);
         _viewModel = new MainWindowViewModel(_fileManager, _scan, _settingsPage, _background, _status, _localizer);
     }

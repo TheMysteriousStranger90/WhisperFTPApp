@@ -26,7 +26,14 @@ internal sealed class FakeWifiScanner : IWifiScannerService
     public void RaiseFtpServerFound(WifiNetwork network, FtpServerInfo server) =>
         FtpServerFound?.Invoke(this, new FtpServerFoundEventArgs(network, server));
 
-    public Task<List<WifiNetwork>> ScanNetworksAsync(CancellationToken token) => Task.FromResult(new List<WifiNetwork>());
+    /// <summary>The options of the last scan started.</summary>
+    public ScanOptions? LastOptions { get; private set; }
+
+    public Task<List<WifiNetwork>> ScanNetworksAsync(ScanOptions options, CancellationToken token)
+    {
+        LastOptions = options;
+        return Task.FromResult(new List<WifiNetwork>());
+    }
 
     public Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);

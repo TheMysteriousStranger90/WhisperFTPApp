@@ -1,13 +1,12 @@
-﻿using System.ComponentModel;
-using System.Diagnostics;
+﻿using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Net;
 using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using NativeWifi;
 using WhisperFTPApp.Constants;
 using WhisperFTPApp.Enums;
 using WhisperFTPApp.Events;
+using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services.Interfaces;
@@ -15,20 +14,32 @@ using WhisperFTPApp.Utils;
 
 namespace WhisperFTPApp.Services;
 
+/// <summary>
+/// Passive Wi-Fi discovery (repeated every few seconds until stopped) plus an active FTP scan of the subnet this
+/// computer is connected to. Only one scan runs at a time; the networks it finds are raised as events, on
+/// background threads.
+/// </summary>
 internal sealed class WifiScannerService : IWifiScannerService, IDisposable
 {
-    private readonly Func<WlanClient> _clientFactory;
-    private WlanClient? _client;
-    private CancellationTokenSource? _scanCancellationSource;
-    private bool _disposed;
-    private readonly SemaphoreSlim _ftpScanSemaphore = new(10);
-    private string? _currentNetwork;
-    private string? _currentIpAddress;
+    private const string OpenSecurity = "IEEE80211_Open";
+    private static readonly TimeSpan ScanSettleTime = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RescanInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(800);
+    private static readonly TimeSpan FtpScanGracePeriod = TimeSpan.FromSeconds(2);
 
-    private readonly Dictionary<string, WifiNetwork> _networkCache = new();
-    private readonly object _networkCacheLock = new();
-    private readonly HashSet<string> _scannedNetworks = new();
-    private readonly List<Task> _backgroundTasks = new();
+    private readonly Func<WlanClient> _clientFactory;
+    private readonly TimeProvider _timeProvider;
+
+    // Guards the caches and the current scan: the scan loop, its FTP scans and the UI thread all reach them.
+    private readonly Lock _stateLock = new();
+    private readonly Dictionary<string, WifiNetwork> _networkCache = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _ftpScannedNetworks = new(StringComparer.Ordinal);
+    [SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed",
+        Justification = "Borrowed reference: the running scan owns the source (using) and clears this field.")]
+    private CancellationTokenSource? _currentScan;
+    private WlanClient? _client;
+    private int _scanning;
+    private volatile bool _disposed;
 
     public event EventHandler<NetworkFoundEventArgs>? NetworkFound;
     public event EventHandler<NetworkConnectedEventArgs>? NetworkConnected;
@@ -36,516 +47,302 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
 
     // The WLAN API is not touched here: on PCs without Wi-Fi `new WlanClient()` throws, and this service is
     // created at startup together with the main window. The client is created on first use instead.
-    public WifiScannerService()
-        : this(static () => new WlanClient())
+    public WifiScannerService(TimeProvider timeProvider)
+        : this(static () => new WlanClient(), timeProvider)
     {
     }
 
     // Lets tests simulate a machine without Wi-Fi.
-    internal WifiScannerService(Func<WlanClient> clientFactory)
+    internal WifiScannerService(Func<WlanClient> clientFactory, TimeProvider timeProvider)
     {
         _clientFactory = clientFactory;
+        _timeProvider = timeProvider;
     }
 
-    public async Task<List<WifiNetwork>> ScanNetworksAsync(CancellationToken token)
+    public async Task<List<WifiNetwork>> ScanNetworksAsync(ScanOptions options, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(options);
 
-        var client = GetClient();
-        RememberCurrentNetwork(client);
+        // Two scans would share the caches and both start FTP scans of the same subnet.
+        if (Interlocked.Exchange(ref _scanning, 1) == 1)
+        {
+            throw new InvalidOperationException("A Wi-Fi scan is already running.");
+        }
 
-        var networks = new List<WifiNetwork>();
-        _scanCancellationSource?.Dispose();
-        _scanCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var scanStartTime = Stopwatch.GetTimestamp();
+        using var scan = CancellationTokenSource.CreateLinkedTokenSource(token);
+        lock (_stateLock)
+        {
+            _currentScan = scan;
+        }
 
-        _backgroundTasks.Clear();
-
-        StaticFileLogger.LogInformation($"Starting HYBRID WiFi scan at {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        StaticFileLogger.LogInformation($"Current network: {_currentNetwork}, IP: {_currentIpAddress}");
-        StaticFileLogger.LogInformation("Mode: Passive WiFi discovery + Active FTP scan (current network only)");
+        var networks = new Dictionary<string, WifiNetwork>(StringComparer.Ordinal);
+        var ftpScans = new List<Task>();
+        var started = _timeProvider.GetTimestamp();
 
         try
         {
-            while (!_scanCancellationSource.Token.IsCancellationRequested)
+            var client = GetClient();
+            var current = FindCurrentConnection(client);
+            StaticFileLogger.LogInformation(
+                $"Starting Wi-Fi scan; connected to {current?.Ssid ?? "no network"}, " +
+                $"anonymous FTP login {(options.TryAnonymousLogin ? "on" : "off")}");
+
+            while (true)
             {
-                foreach (WlanClient.WlanInterface wlanIface in client.Interfaces)
+                foreach (WlanClient.WlanInterface wlanInterface in client.Interfaces)
                 {
-                    if (_scanCancellationSource.Token.IsCancellationRequested) break;
-
-                    try
-                    {
-                        StaticFileLogger.LogInformation($"Scanning interface: {wlanIface.InterfaceName}");
-                        wlanIface.Scan();
-                        await Task.Delay(1000, _scanCancellationSource.Token).ConfigureAwait(false);
-
-                        var wlanBssEntries = wlanIface.GetNetworkBssList();
-                        StaticFileLogger.LogInformation(
-                            $"Found {wlanBssEntries.Length} networks on interface {wlanIface.InterfaceName}");
-
-                        foreach (var network in wlanBssEntries)
-                        {
-                            if (_scanCancellationSource.Token.IsCancellationRequested) break;
-
-                            var bssid = NetworkUtils.GetMacAddress(network.dot11Bssid);
-                            var ssid = NetworkUtils.GetStringForSSID(network.dot11Ssid);
-
-                            WifiNetwork wifiNetwork;
-
-                            lock (_networkCacheLock)
-                            {
-                                if (_networkCache.TryGetValue(bssid, out var cachedNetwork))
-                                {
-                                    wifiNetwork = cachedNetwork;
-                                    wifiNetwork.SignalStrength = network.rssi;
-                                    wifiNetwork.LastSeen = DateTime.Now;
-                                }
-                                else
-                                {
-                                    wifiNetwork = new WifiNetwork
-                                    {
-                                        SSID = ssid,
-                                        BSSID = bssid,
-                                        SignalStrength = network.rssi,
-                                        Channel = NetworkUtils.GetChannelFromFrequency(network.chCenterFrequency),
-                                        SecurityType = NetworkUtils.GetSecurityType(wlanIface, network.dot11Ssid),
-                                        LastSeen = DateTime.Now,
-                                        IpAddress = string.Empty,
-                                        ScanStatus = FtpScanStatus.NotScanned
-                                    };
-                                    _networkCache[bssid] = wifiNetwork;
-                                }
-                            }
-
-                            var isCurrentNetwork = wifiNetwork.SSID == _currentNetwork;
-                            if (isCurrentNetwork)
-                            {
-                                wifiNetwork.IsConnected = true;
-                                wifiNetwork.IpAddress = _currentIpAddress ?? string.Empty;
-                            }
-
-                            var existing = networks.FirstOrDefault(n => n.BSSID == wifiNetwork.BSSID);
-                            if (existing != null)
-                            {
-                                var index = networks.IndexOf(existing);
-                                networks[index] = wifiNetwork;
-                            }
-                            else
-                            {
-                                networks.Add(wifiNetwork);
-                            }
-
-                            NetworkFound?.Invoke(this, new NetworkFoundEventArgs(wifiNetwork));
-
-                            if (isCurrentNetwork)
-                            {
-                                NetworkConnected?.Invoke(this, new NetworkConnectedEventArgs(wifiNetwork));
-                            }
-
-                            StaticFileLogger.LogInformation(
-                                $"Network found: SSID={wifiNetwork.SSID}, " +
-                                $"BSSID={wifiNetwork.BSSID}, " +
-                                $"Signal={wifiNetwork.SignalStrength}dBm, " +
-                                $"Channel={wifiNetwork.Channel}, " +
-                                $"Security={wifiNetwork.SecurityType}, " +
-                                $"Current={isCurrentNetwork}");
-
-                            var networkCacheKey = $"{wifiNetwork.SSID}_{wifiNetwork.IpAddress}";
-
-                            if (isCurrentNetwork)
-                            {
-                                StaticFileLogger.LogInformation(
-                                    $"✓ You are connected to network: {wifiNetwork.SSID} (Security: {wifiNetwork.SecurityType})");
-
-                                if (_scannedNetworks.Contains(networkCacheKey))
-                                {
-                                    StaticFileLogger.LogInformation(
-                                        $"Network {wifiNetwork.SSID} already scanned in this session - skipping FTP scan");
-                                    continue;
-                                }
-
-                                StaticFileLogger.LogInformation(
-                                    $"Starting FTP scan in YOUR current network...");
-
-                                _scannedNetworks.Add(networkCacheKey);
-
-                                var bgTask = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        await PopulateNetworkInfoAsync(wifiNetwork).ConfigureAwait(false);
-                                        await ScanCurrentNetworkForFtpAsync(wifiNetwork,
-                                                _scanCancellationSource.Token)
-                                            .ConfigureAwait(false);
-
-                                        NetworkFound?.Invoke(this, new NetworkFoundEventArgs(wifiNetwork));
-                                    }
-                                    catch (OperationCanceledException)
-                                    {
-                                        StaticFileLogger.LogInformation($"FTP scan cancelled for {wifiNetwork.SSID}");
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        StaticFileLogger.LogError($"FTP scan background error: {ex.Message}");
-                                    }
-                                }, _scanCancellationSource.Token);
-
-                                _backgroundTasks.Add(bgTask);
-                            }
-                            else if (!isCurrentNetwork && wifiNetwork.SecurityType == "IEEE80211_Open")
-                            {
-                                wifiNetwork.ScanStatus = FtpScanStatus.RequiresConnection;
-                                StaticFileLogger.LogInformation(
-                                    $"Open network detected: {wifiNetwork.SSID} - requires manual connection for FTP scan");
-                            }
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        StaticFileLogger.LogInformation("Scan cancelled by user");
-                        await WaitForBackgroundTasksAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-                        return networks;
-                    }
-                    catch (Exception ex)
-                    {
-                        StaticFileLogger.LogError($"Error scanning interface: {ex.Message}");
-                    }
+                    await ScanInterfaceAsync(wlanInterface, current, options, networks, ftpScans, scan.Token)
+                        .ConfigureAwait(false);
                 }
 
-                if (!_scanCancellationSource.Token.IsCancellationRequested)
-                {
-                    await Task.Delay(5000, _scanCancellationSource.Token).ConfigureAwait(false);
-                }
+                await Task.Delay(RescanInterval, _timeProvider, scan.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (scan.IsCancellationRequested)
         {
-            StaticFileLogger.LogInformation("Scan cancelled by user");
-            await WaitForBackgroundTasksAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Scanning error: {ex.Message}");
-            throw;
+            StaticFileLogger.LogInformation("Wi-Fi scan stopped");
         }
         finally
         {
-            var scanDuration = Stopwatch.GetElapsedTime(scanStartTime);
-            var openNetworks = networks.Count(n => n.SecurityType == "IEEE80211_Open");
-            var ftpNetworks = networks.Count(n => n.HasOpenFtp);
-            var requireConnection = networks.Count(n => n.ScanStatus == FtpScanStatus.RequiresConnection);
+            lock (_stateLock)
+            {
+                _currentScan = null;
+            }
+
+            // The FTP scans share this token: stop them and give them a moment to finish their probes.
+            await scan.CancelAsync().ConfigureAwait(false);
+            await WaitForFtpScansAsync(ftpScans).ConfigureAwait(false);
+            Interlocked.Exchange(ref _scanning, 0);
 
             StaticFileLogger.LogInformation(
-                $"Hybrid scan completed in {scanDuration.TotalSeconds:F1} seconds\n" +
-                $"Total networks found: {networks.Count}\n" +
-                $"Open networks: {openNetworks}\n" +
-                $"Networks with FTP (scanned): {ftpNetworks}\n" +
-                $"Networks requiring connection: {requireConnection}\n" +
-                $"Your connection: {_currentNetwork} (stable)");
+                $"Wi-Fi scan finished after {_timeProvider.GetElapsedTime(started).TotalSeconds:F1} s: " +
+                $"{networks.Count} networks, {networks.Values.Count(n => n.SecurityType == OpenSecurity)} open, " +
+                $"{networks.Values.Count(n => n.HasOpenFtp)} with FTP");
         }
 
-        return networks;
+        return [.. networks.Values];
     }
 
-    private async Task WaitForBackgroundTasksAsync(TimeSpan timeout)
+    private async Task ScanInterfaceAsync(WlanClient.WlanInterface wlanInterface, CurrentConnection? current,
+        ScanOptions options, Dictionary<string, WifiNetwork> networks, List<Task> ftpScans,
+        CancellationToken cancellationToken)
     {
         try
         {
-            using var cts = new CancellationTokenSource(timeout);
-            await Task.WhenAll(_backgroundTasks).WaitAsync(cts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            StaticFileLogger.LogWarning("Background tasks did not complete within timeout");
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Error waiting for background tasks: {ex.Message}");
-        }
-    }
+            wlanInterface.Scan();
+            await Task.Delay(ScanSettleTime, _timeProvider, cancellationToken).ConfigureAwait(false);
 
-    private async Task ScanCurrentNetworkForFtpAsync(WifiNetwork network, CancellationToken token)
-    {
-        if (string.IsNullOrEmpty(network.IpAddress))
-        {
-            StaticFileLogger.LogWarning($"No IP address for current network {network.SSID}");
-            return;
-        }
-
-        network.ScanStatus = FtpScanStatus.Scanning;
-        StaticFileLogger.LogInformation(
-            $"Starting FTP scan for YOUR CURRENT network: {network.SSID} ({network.IpAddress})");
-
-        try
-        {
-            var ipParts = network.IpAddress.Split('.');
-            if (ipParts.Length != 4)
+            var securityTypes = NetworkUtils.GetSecurityTypes(wlanInterface);
+            foreach (var entry in wlanInterface.GetNetworkBssList())
             {
-                StaticFileLogger.LogError($"Invalid IP address format: {network.IpAddress}");
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var network = UpdateNetwork(entry, securityTypes);
+                networks[network.BSSID] = network;
+
+                var isCurrent = current is not null && network.SSID == current.Ssid;
+                network.IsConnected = isCurrent;
+                NetworkFound?.Invoke(this, new NetworkFoundEventArgs(network));
+
+                if (isCurrent)
+                {
+                    NetworkConnected?.Invoke(this, new NetworkConnectedEventArgs(network));
+                    if (TryClaimFtpScan(network.SSID))
+                    {
+                        ftpScans.Add(Task.Run(
+                            () => ScanCurrentNetworkForFtpAsync(network, current!, options, cancellationToken),
+                            cancellationToken));
+                    }
+                }
+                else if (network.SecurityType == OpenSecurity)
+                {
+                    network.ScanStatus = FtpScanStatus.RequiresConnection;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // One failing adapter (unplugged, driver error) must not end the scan of the others.
+            StaticFileLogger.LogError($"Error scanning interface {wlanInterface.InterfaceName}: {ex.Message}");
+        }
+    }
+
+    private WifiNetwork UpdateNetwork(Wlan.WlanBssEntry entry, Dictionary<string, string> securityTypes)
+    {
+        var bssid = NetworkUtils.GetMacAddress(entry.dot11Bssid);
+        var ssid = NetworkUtils.GetStringForSSID(entry.dot11Ssid);
+        var now = _timeProvider.GetLocalNow().DateTime;
+
+        lock (_stateLock)
+        {
+            if (_networkCache.TryGetValue(bssid, out var cached))
+            {
+                cached.SignalStrength = entry.rssi;
+                cached.LastSeen = now;
+                return cached;
+            }
+
+            var network = new WifiNetwork
+            {
+                SSID = ssid,
+                BSSID = bssid,
+                SignalStrength = entry.rssi,
+                Channel = NetworkUtils.GetChannelFromFrequency(entry.chCenterFrequency),
+                SecurityType = securityTypes.GetValueOrDefault(ssid, "Unknown"),
+                LastSeen = now,
+                IpAddress = string.Empty,
+                ScanStatus = FtpScanStatus.NotScanned,
+            };
+            _networkCache[bssid] = network;
+            return network;
+        }
+    }
+
+    // The FTP scan of a network runs once per session (until ClearScanCache), not on every Wi-Fi rescan.
+    private bool TryClaimFtpScan(string ssid)
+    {
+        lock (_stateLock)
+        {
+            return _ftpScannedNetworks.Add(ssid);
+        }
+    }
+
+    private async Task ScanCurrentNetworkForFtpAsync(WifiNetwork network, CurrentConnection current,
+        ScanOptions options, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var unicast = current.Adapter is null ? null : NetworkUtils.GetIPv4Unicast(current.Adapter);
+            if (current.Adapter is null || unicast is null)
+            {
+                StaticFileLogger.LogWarning($"No IPv4 address for {network.SSID}; FTP scan skipped");
                 network.ScanStatus = FtpScanStatus.Error;
                 return;
             }
 
-            var baseIP = $"{ipParts[0]}.{ipParts[1]}.{ipParts[2]}.";
-            var scanTasks = new List<Task<FtpServerInfo?>>();
+            PopulateNetworkInfo(network, current.Adapter, unicast);
+            network.ScanStatus = FtpScanStatus.Scanning;
 
-            var priorityIps = new[] { 1, 2, 254, 100, 200, 192, 168, 10, 20, 50 };
-            foreach (var i in priorityIps)
+            var hosts = SubnetHosts.Enumerate(unicast.Address, unicast.IPv4Mask);
+            StaticFileLogger.LogInformation($"FTP scan of {network.SSID}: {hosts.Count} hosts");
+
+            var found = new ConcurrentBag<FtpServerInfo>();
+            var parallel = new ParallelOptions
             {
-                if (token.IsCancellationRequested) break;
-                scanTasks.Add(ScanSingleHostForFtpAsync(baseIP + i, token));
-            }
-
-            var priorityResults = await Task.WhenAll(scanTasks).ConfigureAwait(false);
-            var foundServers = priorityResults.Where(r => r != null).ToList();
-
-            if (foundServers.Count == 0)
+                MaxDegreeOfParallelism = AppConstants.FtpScanConcurrency,
+                CancellationToken = cancellationToken,
+            };
+            await Parallel.ForEachAsync(hosts, parallel, async (host, ct) =>
             {
-                StaticFileLogger.LogInformation("Priority IPs scan completed, starting full range scan...");
-                scanTasks.Clear();
-
-                for (int i = 1; i < 255; i++)
+                var probeStarted = _timeProvider.GetTimestamp();
+                var probe = await FtpProbe.ProbeAsync(host, AppConstants.DefaultFtpPort, options.TryAnonymousLogin,
+                    ProbeTimeout, ct).ConfigureAwait(false);
+                if (probe is null)
                 {
-                    if (token.IsCancellationRequested) break;
-                    if (priorityIps.Contains(i)) continue;
-
-                    var targetIP = baseIP + i;
-                    scanTasks.Add(ScanSingleHostForFtpAsync(targetIP, token));
+                    return;
                 }
 
-                var allResults = await Task.WhenAll(scanTasks).ConfigureAwait(false);
-                foundServers = allResults.Where(r => r != null).ToList();
-            }
-
-            if (foundServers.Count > 0)
-            {
-                network.HasOpenFtp = true;
-                network.ScanStatus = FtpScanStatus.Found;
-                network.ConnectedDevices = foundServers.Count;
-
-                var mainServer = foundServers[0]!;
-                network.FtpServerAddress = mainServer.IpAddress;
-                network.FtpPort = mainServer.Port;
-                network.FtpBanner = mainServer.ServerBanner;
-                network.FtpServerType = mainServer.ServerType;
-                network.FtpRequiresAuth = !mainServer.IsAnonymousAllowed;
-                network.FtpResponseTime = mainServer.ResponseTime;
-
+                var server = new FtpServerInfo
+                {
+                    IpAddress = host.ToString(),
+                    Port = AppConstants.DefaultFtpPort,
+                    ServerBanner = probe.Banner,
+                    ServerType = FtpProbe.GetServerType(probe.Banner),
+                    SupportsSSL = probe.SupportsTls,
+                    IsAnonymousAllowed = probe.AnonymousAllowed,
+                    ResponseTime = _timeProvider.GetElapsedTime(probeStarted),
+                    DiscoveredAt = _timeProvider.GetLocalNow().DateTime,
+                };
+                found.Add(server);
                 StaticFileLogger.LogInformation(
-                    $"✓✓✓ Found {foundServers.Count} FTP server(s) in YOUR network {network.SSID}\n" +
-                    $"Main server: {mainServer.IpAddress}:{mainServer.Port}\n" +
-                    $"Type: {mainServer.ServerType}\n" +
-                    $"Banner: {mainServer.ServerBanner}\n" +
-                    $"Anonymous: {mainServer.IsAnonymousAllowed}\n" +
-                    $"SSL: {mainServer.SupportsSSL}");
+                    $"FTP server at {server.IpAddress}: {server.ServerType}, TLS {server.SupportsSSL}, " +
+                    $"anonymous {server.IsAnonymousAllowed?.ToString() ?? "not checked"}");
+                FtpServerFound?.Invoke(this, new FtpServerFoundEventArgs(network, server));
+            }).ConfigureAwait(false);
 
-                foreach (var server in foundServers)
-                {
-                    FtpServerFound?.Invoke(this, new FtpServerFoundEventArgs(network, server!));
-                }
-            }
-            else
-            {
-                network.ScanStatus = FtpScanStatus.NotFound;
-                StaticFileLogger.LogInformation($"No FTP servers found in your current network {network.SSID}");
-            }
+            RecordFtpResult(network, found);
+            NetworkFound?.Invoke(this, new NetworkFoundEventArgs(network));
         }
         catch (OperationCanceledException)
         {
             network.ScanStatus = FtpScanStatus.NotScanned;
-            throw;
         }
         catch (Exception ex)
         {
             network.ScanStatus = FtpScanStatus.Error;
-            StaticFileLogger.LogError($"FTP scan error for network {network.SSID}: {ex.Message}");
+            StaticFileLogger.LogError($"FTP scan of {network.SSID} failed: {ex.Message}");
         }
     }
 
-    private async Task<FtpServerInfo?> ScanSingleHostForFtpAsync(
-        string ipAddress,
-        CancellationToken token)
+    private static void RecordFtpResult(WifiNetwork network, ConcurrentBag<FtpServerInfo> found)
+    {
+        if (found.IsEmpty)
+        {
+            network.ScanStatus = FtpScanStatus.NotFound;
+            return;
+        }
+
+        var main = found.OrderBy(server => Version.TryParse(server.IpAddress, out var v) ? v : null).First();
+        network.HasOpenFtp = true;
+        network.ScanStatus = FtpScanStatus.Found;
+        network.ConnectedDevices = found.Count;
+        network.FtpServerAddress = main.IpAddress;
+        network.FtpPort = main.Port;
+        network.FtpBanner = main.ServerBanner;
+        network.FtpServerType = main.ServerType;
+        network.FtpRequiresAuth = main.IsAnonymousAllowed != true;
+        network.FtpResponseTime = main.ResponseTime;
+    }
+
+    private static void PopulateNetworkInfo(WifiNetwork network, NetworkInterface adapter,
+        UnicastIPAddressInformation unicast)
+    {
+        network.IpAddress = unicast.Address.ToString();
+        network.SubnetMask = unicast.IPv4Mask.ToString();
+        network.Gateway = adapter.GetIPProperties().GatewayAddresses.FirstOrDefault()?.Address.ToString();
+        network.Speed = (adapter.Speed / 1_000_000.0) switch
+        {
+            < 1 => NetworkSpeed.Slow,
+            < 10 => NetworkSpeed.Medium,
+            < 100 => NetworkSpeed.Fast,
+            _ => NetworkSpeed.VeryFast,
+        };
+    }
+
+    private static async Task WaitForFtpScansAsync(List<Task> ftpScans)
     {
         try
         {
-            await _ftpScanSemaphore.WaitAsync(token).ConfigureAwait(false);
+            await Task.WhenAll(ftpScans).WaitAsync(FtpScanGracePeriod).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (TimeoutException)
         {
-            return null;
-        }
-
-        try
-        {
-            var stopwatch = Stopwatch.StartNew();
-
-            var (isOpen, banner) = await CheckFtpPortDetailedAsync(ipAddress, 21, token)
-                .ConfigureAwait(false);
-
-            if (!isOpen)
-                return null;
-
-            stopwatch.Stop();
-
-            var serverInfo = new FtpServerInfo
-            {
-                IpAddress = ipAddress,
-                Port = 21,
-                ServerBanner = banner,
-                ResponseTime = stopwatch.Elapsed,
-                DiscoveredAt = DateTime.Now
-            };
-
-            serverInfo.ServerType = DetermineServerType(banner);
-            serverInfo.IsAnonymousAllowed = await CheckAnonymousAccessAsync(ipAddress, token)
-                .ConfigureAwait(false);
-            serverInfo.SupportsSSL = await CheckFtpSslSupportAsync(ipAddress, token)
-                .ConfigureAwait(false);
-
-            StaticFileLogger.LogInformation(
-                $"  FTP server detected at {ipAddress}\n" +
-                $"  Type: {serverInfo.ServerType}\n" +
-                $"  Anonymous: {serverInfo.IsAnonymousAllowed}\n" +
-                $"  SSL: {serverInfo.SupportsSSL}\n" +
-                $"  Response time: {serverInfo.ResponseTime.TotalMilliseconds:F0}ms");
-
-            return serverInfo;
-        }
-        catch (OperationCanceledException)
-        {
-            return null;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-        finally
-        {
-            _ftpScanSemaphore.Release();
+            StaticFileLogger.LogWarning("FTP scans did not stop within the grace period");
         }
     }
 
-    private static async Task<(bool isOpen, string? banner)> CheckFtpPortDetailedAsync(
-        string ipAddress,
-        int port,
-        CancellationToken token)
+    // Read at the start of every scan, so the SSID and address follow network changes made after startup.
+    private static CurrentConnection? FindCurrentConnection(WlanClient client)
     {
-        TcpClient? client = null;
-        try
+        foreach (WlanClient.WlanInterface wlanInterface in client.Interfaces)
         {
-            client = new TcpClient();
-
-            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-            connectCts.CancelAfter(800);
-
             try
             {
-                await client.ConnectAsync(ipAddress, port, connectCts.Token).ConfigureAwait(false);
+                if (wlanInterface.InterfaceState == Wlan.WlanInterfaceState.Connected)
+                {
+                    var ssid = NetworkUtils.GetStringForSSID(
+                        wlanInterface.CurrentConnection.wlanAssociationAttributes.dot11Ssid);
+                    return new CurrentConnection(ssid, NetworkUtils.FindAdapter(wlanInterface.InterfaceGuid));
+                }
             }
-            catch (OperationCanceledException)
+            catch (Win32Exception ex)
             {
-                return (false, null);
-            }
-            catch (SocketException)
-            {
-                return (false, null);
-            }
-
-            if (!client.Connected)
-                return (false, null);
-
-            using var stream = client.GetStream();
-            using var reader = new StreamReader(stream);
-
-            using var bannerCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-            bannerCts.CancelAfter(500);
-
-            try
-            {
-                var banner = await reader.ReadLineAsync(bannerCts.Token).ConfigureAwait(false);
-                return (true, banner);
-            }
-            catch (OperationCanceledException)
-            {
-                return (true, null);
+                StaticFileLogger.LogWarning($"Cannot read the connection of {wlanInterface.InterfaceName}: {ex.Message}");
             }
         }
-        catch
-        {
-            return (false, null);
-        }
-        finally
-        {
-            client?.Dispose();
-        }
-    }
 
-#pragma warning disable SYSLIB0014
-    [SuppressMessage("Security", "S2068:Credentials should not be hard-coded",
-        Justification = "RFC 1635 anonymous FTP login: the e-mail placeholder is a public convention, not a secret.")]
-    private static async Task<bool> CheckAnonymousAccessAsync(string ipAddress, CancellationToken token)
-    {
-        try
-        {
-            if (token.IsCancellationRequested) return false;
-
-            var uri = new Uri($"ftp://{ipAddress}");
-            var request = (FtpWebRequest)WebRequest.Create(uri);
-            request.Method = WebRequestMethods.Ftp.ListDirectory;
-            request.Credentials = new NetworkCredential(AppConstants.AnonymousFtpUser, AppConstants.AnonymousFtpEmail);
-            request.Timeout = 2000;
-
-            using var response = (FtpWebResponse)await request.GetResponseAsync().ConfigureAwait(false);
-            return response.StatusCode == FtpStatusCode.OpeningData ||
-                   response.StatusCode == FtpStatusCode.DataAlreadyOpen;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-#pragma warning restore SYSLIB0014
-
-#pragma warning disable SYSLIB0014
-    private static async Task<bool> CheckFtpSslSupportAsync(string ipAddress, CancellationToken token)
-    {
-        try
-        {
-            if (token.IsCancellationRequested) return false;
-
-            var uri = new Uri($"ftp://{ipAddress}");
-            var request = (FtpWebRequest)WebRequest.Create(uri);
-            request.Method = WebRequestMethods.Ftp.ListDirectory;
-            request.EnableSsl = true;
-            request.Timeout = 1500;
-
-            using var response = (FtpWebResponse)await request.GetResponseAsync().ConfigureAwait(false);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-#pragma warning restore SYSLIB0014
-
-    private static string DetermineServerType(string? banner)
-    {
-        if (string.IsNullOrEmpty(banner))
-            return "Unknown";
-
-        banner = banner.ToUpperInvariant();
-
-        if (banner.Contains("FILEZILLA", StringComparison.OrdinalIgnoreCase)) return "FileZilla Server";
-        if (banner.Contains("PROFTPD", StringComparison.OrdinalIgnoreCase)) return "ProFTPD";
-        if (banner.Contains("VSFTPD", StringComparison.OrdinalIgnoreCase)) return "vsftpd";
-        if (banner.Contains("PURE-FTPD", StringComparison.OrdinalIgnoreCase)) return "Pure-FTPd";
-        if (banner.Contains("MICROSOFT", StringComparison.OrdinalIgnoreCase)) return "Microsoft IIS FTP";
-        if (banner.Contains("SERV-U", StringComparison.OrdinalIgnoreCase)) return "Serv-U FTP";
-        if (banner.Contains("WU-FTPD", StringComparison.OrdinalIgnoreCase)) return "WU-FTPD";
-        if (banner.Contains("OPENSSH", StringComparison.OrdinalIgnoreCase)) return "OpenSSH SFTP";
-
-        return "Generic FTP Server";
+        return null;
     }
 
     private WlanClient GetClient()
@@ -567,138 +364,36 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
         }
     }
 
-    // Called at the start of every scan, so the SSID and IP follow network changes made after startup.
-    private void RememberCurrentNetwork(WlanClient client)
-    {
-        try
-        {
-            foreach (WlanClient.WlanInterface wlanIface in client.Interfaces)
-            {
-                if (wlanIface.InterfaceState == Wlan.WlanInterfaceState.Connected)
-                {
-                    _currentNetwork = NetworkUtils.GetStringForSSID(
-                        wlanIface.CurrentConnection.wlanAssociationAttributes.dot11Ssid);
-
-                    var adapter = NetworkInterface.GetAllNetworkInterfaces()
-                        .FirstOrDefault(x => x.OperationalStatus == OperationalStatus.Up &&
-                                             x.NetworkInterfaceType == NetworkInterfaceType.Wireless80211);
-
-                    if (adapter != null)
-                    {
-                        _currentIpAddress = NetworkUtils.GetLocalIPv4(adapter);
-                    }
-
-                    StaticFileLogger.LogInformation(
-                        $"Current network remembered: {_currentNetwork}, IP: {_currentIpAddress}");
-                    break;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Failed to remember current network: {ex.Message}");
-        }
-    }
-
-    private static async Task PopulateNetworkInfoAsync(WifiNetwork network)
-    {
-        try
-        {
-            var adapter = NetworkInterface.GetAllNetworkInterfaces()
-                .FirstOrDefault(x => x.OperationalStatus == OperationalStatus.Up &&
-                                     x.NetworkInterfaceType == NetworkInterfaceType.Wireless80211);
-
-            if (adapter != null)
-            {
-                network.IpAddress = NetworkUtils.GetLocalIPv4(adapter)!;
-
-                var ipProps = adapter.GetIPProperties();
-
-                var gateway = ipProps.GatewayAddresses.FirstOrDefault();
-                if (gateway != null)
-                {
-                    network.Gateway = gateway.Address.ToString();
-                }
-
-                var unicast = ipProps.UnicastAddresses
-                    .FirstOrDefault(addr => addr.Address.AddressFamily == AddressFamily.InterNetwork);
-                if (unicast != null)
-                {
-                    network.SubnetMask = unicast.IPv4Mask.ToString();
-                }
-
-                network.Speed = DetermineNetworkSpeed(adapter.Speed);
-
-                StaticFileLogger.LogInformation(
-                    $"Network info - IP: {network.IpAddress}, " +
-                    $"Gateway: {network.Gateway}, " +
-                    $"Speed: {network.Speed}");
-            }
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Failed to populate network info: {ex.Message}");
-        }
-
-        await Task.CompletedTask.ConfigureAwait(false);
-    }
-
-    private static NetworkSpeed DetermineNetworkSpeed(long speedBps)
-    {
-        var speedMbps = speedBps / 1_000_000.0;
-
-        return speedMbps switch
-        {
-            < 1 => NetworkSpeed.Slow,
-            < 10 => NetworkSpeed.Medium,
-            < 100 => NetworkSpeed.Fast,
-            _ => NetworkSpeed.VeryFast
-        };
-    }
-
     public async Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(ssid);
 
-        StaticFileLogger.LogWarning(
-            $"Manual connection requested to network: {ssid}\n" +
-            $"This will disconnect from current network: {_currentNetwork}");
+        StaticFileLogger.LogWarning($"Manual connection requested to network {ssid}");
 
         try
         {
             var client = GetClient();
-            foreach (WlanClient.WlanInterface wlanIface in client.Interfaces)
+            foreach (WlanClient.WlanInterface wlanInterface in client.Interfaces)
             {
-                var networks = wlanIface.GetAvailableNetworkList(0);
-                var targetNetwork = networks.FirstOrDefault(n =>
-                    NetworkUtils.GetStringForSSID(n.dot11Ssid) == ssid);
-
-                if (targetNetwork.dot11Ssid.SSID != null &&
-                    !string.IsNullOrEmpty(NetworkUtils.GetStringForSSID(targetNetwork.dot11Ssid)))
+                var target = wlanInterface.GetAvailableNetworkList(0)
+                    .FirstOrDefault(n => NetworkUtils.GetStringForSSID(n.dot11Ssid) == ssid);
+                if (target.dot11Ssid.SSIDLength == 0)
                 {
-                    string profileName = ssid;
-                    var connectionMode = Wlan.WlanConnectionMode.Profile;
-                    var bssType = Wlan.Dot11BssType.Infrastructure;
-
-                    wlanIface.Connect(connectionMode, bssType, profileName);
-                    await Task.Delay(3000, cancellationToken).ConfigureAwait(false);
-
-                    var connected = wlanIface.InterfaceState == Wlan.WlanInterfaceState.Connected &&
-                                    NetworkUtils.GetStringForSSID(
-                                        wlanIface.CurrentConnection.wlanAssociationAttributes.dot11Ssid) == ssid;
-
-                    if (connected)
-                    {
-                        StaticFileLogger.LogInformation($"✓ Successfully connected to {ssid}");
-                        RememberCurrentNetwork(client);
-                    }
-
-                    return connected;
+                    continue;
                 }
+
+                wlanInterface.Connect(Wlan.WlanConnectionMode.Profile, Wlan.Dot11BssType.Infrastructure, ssid);
+                await Task.Delay(TimeSpan.FromSeconds(3), _timeProvider, cancellationToken).ConfigureAwait(false);
+
+                var connected = wlanInterface.InterfaceState == Wlan.WlanInterfaceState.Connected
+                                && NetworkUtils.GetStringForSSID(
+                                    wlanInterface.CurrentConnection.wlanAssociationAttributes.dot11Ssid) == ssid;
+                StaticFileLogger.LogInformation($"Connection to {ssid}: {(connected ? "succeeded" : "failed")}");
+                return connected;
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             StaticFileLogger.LogError($"Failed to connect to network {ssid}: {ex.Message}");
         }
@@ -706,58 +401,46 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
         return false;
     }
 
-    [Obsolete("Use ScanCurrentNetworkForFtpAsync instead")]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S1133:Deprecated code should be removed",
-        Justification = "Kept for backward compatibility, will be removed in next major version")]
-    public Task<bool> CheckFtpAccessAsync(string ipAddress)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(ipAddress);
-        return Task.FromResult(false);
-    }
-
     public void StopScan()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        StaticFileLogger.LogInformation("Stopping WiFi scan");
-        _scanCancellationSource?.Cancel();
+        CancellationTokenSource? scan;
+        lock (_stateLock)
+        {
+            scan = _currentScan;
+        }
+
+        // Cancel outside the lock: cancellation runs the scan's continuations, which take the lock themselves.
+        try
+        {
+            scan?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The scan finished (and disposed its source) in the meantime: nothing left to stop.
+        }
     }
 
     public void ClearScanCache()
     {
-        _scannedNetworks.Clear();
-        lock (_networkCacheLock)
+        lock (_stateLock)
         {
+            _ftpScannedNetworks.Clear();
             _networkCache.Clear();
         }
-        _backgroundTasks.Clear();
+
         StaticFileLogger.LogInformation("Scan cache cleared");
     }
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
-    private void Dispose(bool disposing)
-    {
-        if (_disposed) return;
-
-        if (disposing)
+        if (_disposed)
         {
-            StopScan();
-            _scanCancellationSource?.Dispose();
-            _scanCancellationSource = null;
-            _ftpScanSemaphore?.Dispose();
-            _scannedNetworks.Clear();
-            _backgroundTasks.Clear();
-            lock (_networkCacheLock)
-            {
-                _networkCache.Clear();
-            }
+            return;
         }
 
         _disposed = true;
+        StopScan();
     }
+
+    private sealed record CurrentConnection(string Ssid, NetworkInterface? Adapter);
 }

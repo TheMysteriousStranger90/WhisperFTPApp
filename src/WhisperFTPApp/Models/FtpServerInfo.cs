@@ -4,7 +4,8 @@ public class FtpServerInfo
 {
     public required string IpAddress { get; set; }
     public int Port { get; set; } = 21;
-    public bool IsAnonymousAllowed { get; set; }
+    /// <summary>Whether anonymous login works; null when the scan was not asked to try it.</summary>
+    public bool? IsAnonymousAllowed { get; set; }
     public string? ServerBanner { get; set; }
     public string? ServerType { get; set; }
     public TimeSpan ResponseTime { get; set; }

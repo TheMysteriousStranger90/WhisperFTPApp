@@ -25,15 +25,25 @@ internal static class NetworkUtils
         return string.Join(":", str);
     }
 
-    public static string GetSecurityType(WlanClient.WlanInterface wlanIface, Wlan.Dot11Ssid ssid)
+    /// <summary>
+    /// The security of each visible network by SSID, from one GetAvailableNetworkList call per interface and scan
+    /// (it used to be called again for every access point found).
+    /// </summary>
+    public static Dictionary<string, string> GetSecurityTypes(WlanClient.WlanInterface wlanIface)
     {
         ArgumentNullException.ThrowIfNull(wlanIface);
 
-        var networks = wlanIface.GetAvailableNetworkList(0)
-            .Where(network => GetStringForSSID(network.dot11Ssid) == GetStringForSSID(ssid));
+        var types = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var network in wlanIface.GetAvailableNetworkList(0))
+        {
+            types.TryAdd(GetStringForSSID(network.dot11Ssid), GetSecurityType(network));
+        }
 
-        var network = networks.FirstOrDefault();
+        return types;
+    }
 
+    public static string GetSecurityType(Wlan.WlanAvailableNetwork network)
+    {
         if (network.dot11Ssid.SSIDLength == 0)
         {
             return "Unknown";
@@ -73,32 +83,19 @@ internal static class NetworkUtils
         return (int)((frequency - 5000000) / 5000);
     }
 
-    public static string? GetLocalIPv4(NetworkInterface adapter)
+    /// <summary>The IPv4 address and mask of an adapter, or null when it has none.</summary>
+    public static UnicastIPAddressInformation? GetIPv4Unicast(NetworkInterface adapter)
     {
         ArgumentNullException.ThrowIfNull(adapter);
-        IPInterfaceProperties properties = adapter.GetIPProperties();
-        return properties.UnicastAddresses
-            .Where(addr => addr.Address.AddressFamily == AddressFamily.InterNetwork)
-            .Select(addr => addr.Address.ToString())
-            .FirstOrDefault();
+        return adapter.GetIPProperties().UnicastAddresses
+            .FirstOrDefault(address => address.Address.AddressFamily == AddressFamily.InterNetwork);
     }
 
-    public static (bool isOpen, string status) CheckFtpPort(string ipAddress)
-    {
-        ArgumentNullException.ThrowIfNull(ipAddress);
-        try
-        {
-            using var client = new TcpClient();
-            if (client.ConnectAsync(ipAddress, 21).Wait(1000))
-            {
-                return (true, "Open");
-            }
-
-            return (false, "Closed");
-        }
-        catch (Exception)
-        {
-            return (false, "Filtered");
-        }
-    }
+    /// <summary>
+    /// The network adapter of a Wi-Fi interface, matched by its GUID. The first wireless adapter that is up is
+    /// not necessarily the one the WLAN API reports as connected (a PC can have two Wi-Fi adapters).
+    /// </summary>
+    public static NetworkInterface? FindAdapter(Guid interfaceGuid) =>
+        NetworkInterface.GetAllNetworkInterfaces()
+            .FirstOrDefault(adapter => Guid.TryParse(adapter.Id, out var id) && id == interfaceGuid);
 }

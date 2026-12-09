@@ -16,7 +16,7 @@ using WhisperFTPApp.Services.Interfaces;
 
 namespace WhisperFTPApp.ViewModels;
 
-public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
+internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 {
     private readonly IWifiScannerService _wifiScanner;
     private readonly ObservableCollection<WifiNetwork> _networks = [];
@@ -24,7 +24,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     private readonly ObservableCollection<FtpServerInfo> _ftpServers = [];
     private bool _isScanning;
     private CancellationTokenSource? _cts;
-    private string _statusMessage = "Ready. Hybrid scan: WiFi discovery + FTP scan (current network only)";
+    private string _statusMessage;
     private double _scanProgress;
     private bool _disposed;
     private WifiNetwork? _selectedNetwork;
@@ -32,21 +32,27 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     private int _foundNetworksCount;
     private int _scannedHostsCount;
     private int _foundFtpServersCount;
-    private string _scanMode = "Hybrid (Safe)";
+    private string _scanMode;
+    private bool _tryAnonymousLogin;
+    private readonly TimeProvider _timeProvider;
 
     // Scanner events subscriptions; disposing them also drops callbacks still queued for the UI thread.
     private readonly CompositeDisposable _subscriptions = new();
     private readonly ILocalizer _localizer;
 
-    public ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer)
-        : this(wifiScanner, localizer, RxApp.MainThreadScheduler)
+    public ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, TimeProvider timeProvider)
+        : this(wifiScanner, localizer, timeProvider, RxApp.MainThreadScheduler)
     {
     }
 
     /// <param name="uiScheduler">Where scanner events are handled; the scanner raises them on background threads.</param>
-    internal ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, IScheduler uiScheduler)
+    internal ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, TimeProvider timeProvider,
+        IScheduler uiScheduler)
     {
         _localizer = localizer;
+        _timeProvider = timeProvider;
+        _statusMessage = localizer.GetString("ScanReady");
+        _scanMode = localizer.GetString("ScanModeHybrid");
         _wifiScanner = wifiScanner ?? throw new ArgumentNullException(nameof(wifiScanner));
 
         // The scanner raises its events on background threads; bound collections may only change on the UI thread.
@@ -126,6 +132,13 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _scanMode, value);
     }
 
+    /// <summary>Log in as "anonymous" to each FTP server found. Off by default: it is a login attempt.</summary>
+    public bool TryAnonymousLogin
+    {
+        get => _tryAnonymousLogin;
+        set => this.RaiseAndSetIfChanged(ref _tryAnonymousLogin, value);
+    }
+
     public WifiNetwork? SelectedNetwork
     {
         get => _selectedNetwork;
@@ -171,11 +184,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         try
         {
             IsScanning = true;
-            StatusMessage = "Starting HYBRID scan...\n" +
-                            "• Discovering WiFi networks\n" +
-                            "• Scanning FTP in current network only\n" +
-                            "• Using smart cache to avoid re-scanning\n" +
-                            "Your connection remains stable.";
+            StatusMessage = _localizer.GetString("ScanStarting");
 
             ClearCollections();
 
@@ -183,16 +192,16 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
             _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
             // No ConfigureAwait(false) in a view model: the continuations update bound properties on the UI thread.
-            await _wifiScanner.ScanNetworksAsync(_cts.Token);
+            await _wifiScanner.ScanNetworksAsync(new ScanOptions(TryAnonymousLogin), _cts.Token);
 
             if (_cts is { Token.IsCancellationRequested: false })
             {
-                UpdateFinalStatus();
+                StatusMessage = FormatSummary("ScanComplete");
             }
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = "Scan cancelled. Your connection remained stable.";
+            StatusMessage = _localizer.GetString("ScanCancelled");
         }
         catch (WifiUnavailableException ex)
         {
@@ -201,7 +210,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Scan failed: {ex.Message}";
+            StatusMessage = _localizer.Format("ScanFailed", ex.Message);
             StaticFileLogger.LogError($"WiFi scan error: {ex}");
         }
         finally
@@ -221,19 +230,12 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         FoundFtpServersCount = 0;
     }
 
-    // Runs on the UI thread (StartScanAsync awaits without ConfigureAwait(false)).
-    private void UpdateFinalStatus()
-    {
-        var openNetworks = Networks.Count(n => n.SecurityType == "IEEE80211_Open");
-        var requiresConnection = Networks.Count(n => n.ScanStatus == FtpScanStatus.RequiresConnection);
-
-        StatusMessage = $"Hybrid scan complete!\n" +
-                        $"━━━━━━━━━━━━━━━━━━━━\n" +
-                        $"Networks found: {Networks.Count} (Open: {openNetworks})\n" +
-                        $"FTP servers: {FtpServers.Count}\n" +
-                        $"Require connection: {requiresConnection}\n" +
-                        $"Your connection: stable";
-    }
+    // "ScanComplete" / "ScanStopped": networks, open networks, FTP servers, networks that need a connection.
+    private string FormatSummary(string key) => _localizer.Format(key,
+        Networks.Count,
+        Networks.Count(n => n.SecurityType == "IEEE80211_Open"),
+        FtpServers.Count,
+        Networks.Count(n => n.ScanStatus == FtpScanStatus.RequiresConnection));
 
     private void StopScan()
     {
@@ -242,19 +244,15 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         _cts?.Cancel();
         _wifiScanner.StopScan();
         IsScanning = false;
-
-        var openNetworks = Networks.Count(n => n.SecurityType == "IEEE80211_Open");
-        var requiresConnection = Networks.Count(n => n.ScanStatus == FtpScanStatus.RequiresConnection);
-
-        StatusMessage = $"Scan stopped.\n" +
-                        $"━━━━━━━━━━━━━━━━━━━━\n" +
-                        $"Results summary:\n" +
-                        $"• Total networks: {Networks.Count}\n" +
-                        $"• Open networks: {openNetworks}\n" +
-                        $"• FTP servers found: {FtpServers.Count}\n" +
-                        $"• Networks needing connection: {requiresConnection}\n" +
-                        $"Your connection: stable";
+        StatusMessage = FormatSummary("ScanStopped");
     }
+
+    private string DescribeAnonymous(bool? allowed) => _localizer.GetString(allowed switch
+    {
+        true => "AnonymousAllowed",
+        false => "AnonymousRefused",
+        null => "AnonymousNotChecked",
+    });
 
     private void ConnectToFtpServer()
     {
@@ -263,21 +261,13 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         StaticFileLogger.LogInformation(
             $"FTP server selected: {SelectedFtpServer.IpAddress}:{SelectedFtpServer.Port}");
 
-        var anonymousInfo = SelectedFtpServer.IsAnonymousAllowed
-            ? "Anonymous access available"
-            : "Authentication required";
-
-        var sslInfo = SelectedFtpServer.SupportsSSL ? "Supported" : "Not supported";
-
-        StatusMessage = $"Selected FTP Server Info:\n" +
-                        $"━━━━━━━━━━━━━━━━━━━━\n" +
-                        $"Address: {SelectedFtpServer.IpAddress}:{SelectedFtpServer.Port}\n" +
-                        $"Type: {SelectedFtpServer.ServerType}\n" +
-                        $"Anonymous: {anonymousInfo}\n" +
-                        $"SSL: {sslInfo}\n" +
-                        $"Response: {SelectedFtpServer.ResponseTime.TotalMilliseconds:F0}ms\n" +
-                        $"━━━━━━━━━━━━━━━━━━━━\n" +
-                        $"Use this info in the Connection tab.";
+        StatusMessage = _localizer.Format("FtpServerSelected",
+            SelectedFtpServer.IpAddress,
+            SelectedFtpServer.Port,
+            SelectedFtpServer.ServerType,
+            DescribeAnonymous(SelectedFtpServer.IsAnonymousAllowed),
+            _localizer.GetString(SelectedFtpServer.SupportsSSL ? "TlsSupported" : "TlsNotSupported"),
+            Math.Round(SelectedFtpServer.ResponseTime.TotalMilliseconds));
     }
 
     private void UpdateSelectedNetworkStatus()
@@ -286,37 +276,35 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
         var statusInfo = SelectedNetwork.ScanStatus switch
         {
-            FtpScanStatus.Found => $"FTP Server: {SelectedNetwork.FtpServerAddress}",
-            FtpScanStatus.NotFound => "No FTP servers found",
-            FtpScanStatus.Scanning => "Scanning in progress...",
-            FtpScanStatus.RequiresConnection => "Connect to scan for FTP",
-            FtpScanStatus.Error => "Scan error occurred",
-            _ => "Not scanned"
+            FtpScanStatus.Found => _localizer.Format("ScanStatusFound", SelectedNetwork.FtpServerAddress),
+            FtpScanStatus.NotFound => _localizer.GetString("ScanStatusNotFound"),
+            FtpScanStatus.Scanning => _localizer.GetString("ScanStatusScanning"),
+            FtpScanStatus.RequiresConnection => _localizer.GetString("ScanStatusRequiresConnection"),
+            FtpScanStatus.Error => _localizer.GetString("ScanStatusError"),
+            _ => _localizer.GetString("ScanStatusNotScanned"),
         };
 
-        StatusMessage = $"Network: {SelectedNetwork.SSID}\n" +
-                        $"Signal: {SelectedNetwork.SignalStrength}dBm\n" +
-                        $"Security: {SelectedNetwork.SecurityType}\n" +
-                        $"Status: {statusInfo}";
+        StatusMessage = _localizer.Format("NetworkStatus",
+            SelectedNetwork.SSID, SelectedNetwork.SignalStrength, SelectedNetwork.SecurityType, statusInfo);
     }
 
     private async Task ExportResultsAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            var generatedAt = DateTime.Now;
+            var generatedAt = _timeProvider.GetLocalNow().DateTime;
             var filename = $"wifi_hybrid_scan_{generatedAt.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.txt";
             var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), filename);
 
             // Snapshot on the UI thread: the scan keeps adding to the live collections while the file is written.
             await ScanResultsExporter.WriteAsync(path, [.. Networks], [.. FtpServers], generatedAt, cancellationToken);
 
-            StatusMessage = $"Results exported to Desktop:\n{filename}";
+            StatusMessage = _localizer.Format("ScanExported", filename);
             StaticFileLogger.LogInformation($"Scan results exported to {path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            StatusMessage = $"Export failed: {ex.Message}";
+            StatusMessage = _localizer.Format("ScanExportFailed", ex.Message);
             StaticFileLogger.LogError($"Export error: {ex.Message}");
         }
     }
@@ -329,7 +317,7 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
         _wifiScanner.ClearScanCache();
 
-        StatusMessage = "Results and cache cleared. Ready for new scan.";
+        StatusMessage = _localizer.GetString("ScanCleared");
     }
 
     private void RefreshNetworkList()
@@ -360,15 +348,12 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     {
         if (network.IsConnected)
         {
-            StatusMessage = $"Scanning YOUR network: {network.SSID}\n" +
-                            $"IP: {network.IpAddress}\n" +
-                            $"Checking for FTP servers...";
+            StatusMessage = _localizer.Format("ScanningYourNetwork", network.SSID, network.IpAddress);
         }
         else if (network.SecurityType == "IEEE80211_Open" &&
                  network.ScanStatus == FtpScanStatus.RequiresConnection)
         {
-            StatusMessage = $"Found open network: {network.SSID}\n" +
-                            "FTP scan not available (not connected)";
+            StatusMessage = _localizer.Format("OpenNetworkFound", network.SSID);
         }
     }
 
@@ -378,13 +363,11 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         if (existing == null)
         {
             ConnectedNetworks.Add(e.Network);
-            StaticFileLogger.LogInformation($"Added current network to ConnectedNetworks: {e.Network.SSID}");
         }
         else
         {
             var index = ConnectedNetworks.IndexOf(existing);
             ConnectedNetworks[index] = e.Network;
-            StaticFileLogger.LogInformation($"Updated current network in ConnectedNetworks: {e.Network.SSID}");
         }
     }
 
@@ -397,17 +380,13 @@ public sealed class ScanWindowViewModel : ReactiveObject, IDisposable
 
         FtpServers.Add(e.ServerInfo);
         FoundFtpServersCount = FtpServers.Count;
-        ScannedHostsCount++;
-        ScanProgress = Math.Min((double)ScannedHostsCount / 254 * 100, 100);
 
-        var anonymousText = e.ServerInfo.IsAnonymousAllowed ? "Anonymous" : "Auth required";
-        StatusMessage = $"FTP SERVER FOUND!\n" +
-                        $"━━━━━━━━━━━━━━━━━━━━\n" +
-                        $"{e.ServerInfo.IpAddress}:{e.ServerInfo.Port}\n" +
-                        $"{e.ServerInfo.ServerType}\n" +
-                        $"{anonymousText}\n" +
-                        $"{e.ServerInfo.ResponseTime.TotalMilliseconds:F0}ms\n" +
-                        $"Scanned: {ScannedHostsCount}/254 hosts";
+        StatusMessage = _localizer.Format("FtpServerFoundStatus",
+            e.ServerInfo.IpAddress,
+            e.ServerInfo.Port,
+            e.ServerInfo.ServerType,
+            DescribeAnonymous(e.ServerInfo.IsAnonymousAllowed),
+            Math.Round(e.ServerInfo.ResponseTime.TotalMilliseconds));
     }
 
     public void Dispose()

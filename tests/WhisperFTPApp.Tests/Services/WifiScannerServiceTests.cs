@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using NativeWifi;
+using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
 
 namespace WhisperFTPApp.Tests.Services;
@@ -28,7 +29,7 @@ public sealed class WifiScannerServiceTests
         {
             factoryCalls++;
             throw new Win32Exception(ErrorServiceNotActive);
-        });
+        }, TimeProvider.System);
 
         // Assert
         Assert.Equal(0, factoryCalls);
@@ -39,11 +40,11 @@ public sealed class WifiScannerServiceTests
     public async Task ScanNetworksAsync_WhenWlanIsUnavailable_ThrowsWifiUnavailableException(Exception wlanError)
     {
         // Arrange
-        using var service = new WifiScannerService(() => throw wlanError);
+        using var service = new WifiScannerService(() => throw wlanError, TimeProvider.System);
 
         // Act
         var exception = await Assert.ThrowsAsync<WifiUnavailableException>(
-            () => service.ScanNetworksAsync(CancellationToken));
+            () => service.ScanNetworksAsync(new ScanOptions(TryAnonymousLogin: false), CancellationToken));
 
         // Assert
         Assert.Same(wlanError, exception.InnerException);
@@ -53,7 +54,7 @@ public sealed class WifiScannerServiceTests
     public async Task ConnectToNetworkAsync_WhenWlanIsUnavailable_ReturnsFalse()
     {
         // Arrange
-        using var service = new WifiScannerService(static WlanClient () => throw new Win32Exception(ErrorServiceNotActive));
+        using var service = new WifiScannerService(static WlanClient () => throw new Win32Exception(ErrorServiceNotActive), TimeProvider.System);
 
         // Act
         var connected = await service.ConnectToNetworkAsync("HomeNet", CancellationToken);

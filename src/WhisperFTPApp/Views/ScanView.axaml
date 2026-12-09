@@ -42,6 +42,13 @@
                                 <TextBlock Text="{DynamicResource Clear}"/>
                             </StackPanel>
                         </Button>
+
+                        <CheckBox Content="{DynamicResource TryAnonymousLoginOption}"
+                                  ToolTip.Tip="{DynamicResource TryAnonymousLoginHint}"
+                                  IsChecked="{Binding TryAnonymousLogin}"
+                                  IsEnabled="{Binding !IsScanning}"
+                                  VerticalAlignment="Center"
+                                  Margin="8,0,0,0"/>
                     </StackPanel>
 
                     <!-- Info Banner -->

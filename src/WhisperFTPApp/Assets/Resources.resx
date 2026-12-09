@@ -117,13 +117,22 @@
         <value>Last Connected</value>
     </data>
     <data name="ScanStarting" xml:space="preserve">
-        <value>Starting WiFi scan...</value>
+        <value>Scanning...
+• Discovering Wi-Fi networks
+• Looking for FTP servers in your current network only
+Your connection stays as it is.</value>
     </data>
     <data name="ScanStopped" xml:space="preserve">
-        <value>Scan stopped</value>
+        <value>Scan stopped.
+Networks: {0} (open: {1})
+FTP servers found: {2}
+Need a connection to scan: {3}</value>
     </data>
     <data name="ScanComplete" xml:space="preserve">
-        <value>Scan complete. Found {0} networks</value>
+        <value>Scan complete.
+Networks found: {0} (open: {1})
+FTP servers: {2}
+Need a connection to scan: {3}</value>
     </data>
     <data name="ScanSummary" xml:space="preserve">
         <value>Total networks found: {0}
@@ -491,5 +500,95 @@ Networks with open FTP: {2}</value>
 </data>
     <data name="FtpReasonOther" xml:space="preserve">
     <value>FTP error {0}: {1}</value>
+</data>
+    <data name="ScanReady" xml:space="preserve">
+    <value>Ready. Wi-Fi discovery + FTP scan of the network you are connected to.</value>
+</data>
+    <data name="ScanModeHybrid" xml:space="preserve">
+    <value>Hybrid (safe)</value>
+</data>
+    <data name="ScanCancelled" xml:space="preserve">
+    <value>Scan cancelled. Your connection was not changed.</value>
+</data>
+    <data name="ScanFailed" xml:space="preserve">
+    <value>Scan failed: {0}</value>
+</data>
+    <data name="AnonymousAllowed" xml:space="preserve">
+    <value>allowed</value>
+</data>
+    <data name="AnonymousRefused" xml:space="preserve">
+    <value>not allowed</value>
+</data>
+    <data name="AnonymousNotChecked" xml:space="preserve">
+    <value>not checked</value>
+</data>
+    <data name="TlsSupported" xml:space="preserve">
+    <value>supported</value>
+</data>
+    <data name="TlsNotSupported" xml:space="preserve">
+    <value>not supported</value>
+</data>
+    <data name="FtpServerSelected" xml:space="preserve">
+    <value>FTP server {0}:{1}
+Type: {2}
+Anonymous login: {3}
+TLS: {4}
+Response: {5} ms
+Enter it on the file manager page to connect.</value>
+</data>
+    <data name="ScanStatusFound" xml:space="preserve">
+    <value>FTP server: {0}</value>
+</data>
+    <data name="ScanStatusNotFound" xml:space="preserve">
+    <value>No FTP servers found</value>
+</data>
+    <data name="ScanStatusScanning" xml:space="preserve">
+    <value>Scanning...</value>
+</data>
+    <data name="ScanStatusRequiresConnection" xml:space="preserve">
+    <value>Connect to this network to scan it for FTP</value>
+</data>
+    <data name="ScanStatusError" xml:space="preserve">
+    <value>Scan error</value>
+</data>
+    <data name="ScanStatusNotScanned" xml:space="preserve">
+    <value>Not scanned</value>
+</data>
+    <data name="NetworkStatus" xml:space="preserve">
+    <value>Network: {0}
+Signal: {1} dBm
+Security: {2}
+Status: {3}</value>
+</data>
+    <data name="ScanExported" xml:space="preserve">
+    <value>Results exported to the desktop:
+{0}</value>
+</data>
+    <data name="ScanExportFailed" xml:space="preserve">
+    <value>Export failed: {0}</value>
+</data>
+    <data name="ScanCleared" xml:space="preserve">
+    <value>Results and cache cleared. Ready for a new scan.</value>
+</data>
+    <data name="ScanningYourNetwork" xml:space="preserve">
+    <value>Scanning your network {0}
+IP: {1}
+Looking for FTP servers...</value>
+</data>
+    <data name="OpenNetworkFound" xml:space="preserve">
+    <value>Open network found: {0}
+Connect to it to scan it for FTP.</value>
+</data>
+    <data name="FtpServerFoundStatus" xml:space="preserve">
+    <value>FTP server found: {0}:{1}
+{2}
+Anonymous login: {3}
+{4} ms</value>
+</data>
+    <data name="TryAnonymousLoginOption" xml:space="preserve">
+    <value>Try anonymous login on servers found</value>
+</data>
+    <data name="TryAnonymousLoginHint" xml:space="preserve">
+    <value>Logs in as "anonymous" to every FTP server found. Use it only on networks you are allowed to test.</value>
 </data>
 </root>

@@ -111,13 +111,22 @@
         <value>Последнее подключение</value>
     </data>
     <data name="ScanStarting" xml:space="preserve">
-        <value>Начинаем сканирование WiFi...</value>
+        <value>Сканирование...
+• Поиск сетей Wi-Fi
+• Поиск FTP-серверов только в текущей сети
+Ваше подключение не меняется.</value>
     </data>
     <data name="ScanStopped" xml:space="preserve">
-        <value>Сканирование остановлено</value>
+        <value>Сканирование остановлено.
+Сетей: {0} (открытых: {1})
+Найдено FTP-серверов: {2}
+Требуют подключения: {3}</value>
     </data>
     <data name="ScanComplete" xml:space="preserve">
-        <value>Сканирование завершено. Найдено сетей: {0}</value>
+        <value>Сканирование завершено.
+Найдено сетей: {0} (открытых: {1})
+FTP-серверов: {2}
+Требуют подключения: {3}</value>
     </data>
     <data name="ScanSummary" xml:space="preserve">
         <value>Всего найдено сетей: {0}
@@ -485,5 +494,95 @@
 </data>
     <data name="FtpReasonOther" xml:space="preserve">
     <value>Ошибка FTP {0}: {1}</value>
+</data>
+    <data name="ScanReady" xml:space="preserve">
+    <value>Готово. Поиск сетей Wi-Fi и FTP-сканирование сети, к которой вы подключены.</value>
+</data>
+    <data name="ScanModeHybrid" xml:space="preserve">
+    <value>Гибридный (безопасный)</value>
+</data>
+    <data name="ScanCancelled" xml:space="preserve">
+    <value>Сканирование отменено. Подключение не менялось.</value>
+</data>
+    <data name="ScanFailed" xml:space="preserve">
+    <value>Ошибка сканирования: {0}</value>
+</data>
+    <data name="AnonymousAllowed" xml:space="preserve">
+    <value>разрешён</value>
+</data>
+    <data name="AnonymousRefused" xml:space="preserve">
+    <value>не разрешён</value>
+</data>
+    <data name="AnonymousNotChecked" xml:space="preserve">
+    <value>не проверялся</value>
+</data>
+    <data name="TlsSupported" xml:space="preserve">
+    <value>поддерживается</value>
+</data>
+    <data name="TlsNotSupported" xml:space="preserve">
+    <value>не поддерживается</value>
+</data>
+    <data name="FtpServerSelected" xml:space="preserve">
+    <value>FTP-сервер {0}:{1}
+Тип: {2}
+Анонимный вход: {3}
+TLS: {4}
+Отклик: {5} мс
+Чтобы подключиться, введите его на странице файлового менеджера.</value>
+</data>
+    <data name="ScanStatusFound" xml:space="preserve">
+    <value>FTP-сервер: {0}</value>
+</data>
+    <data name="ScanStatusNotFound" xml:space="preserve">
+    <value>FTP-серверы не найдены</value>
+</data>
+    <data name="ScanStatusScanning" xml:space="preserve">
+    <value>Сканирование...</value>
+</data>
+    <data name="ScanStatusRequiresConnection" xml:space="preserve">
+    <value>Подключитесь к этой сети, чтобы найти в ней FTP-серверы</value>
+</data>
+    <data name="ScanStatusError" xml:space="preserve">
+    <value>Ошибка сканирования</value>
+</data>
+    <data name="ScanStatusNotScanned" xml:space="preserve">
+    <value>Не сканировалась</value>
+</data>
+    <data name="NetworkStatus" xml:space="preserve">
+    <value>Сеть: {0}
+Сигнал: {1} дБм
+Защита: {2}
+Состояние: {3}</value>
+</data>
+    <data name="ScanExported" xml:space="preserve">
+    <value>Результаты сохранены на рабочий стол:
+{0}</value>
+</data>
+    <data name="ScanExportFailed" xml:space="preserve">
+    <value>Не удалось сохранить результаты: {0}</value>
+</data>
+    <data name="ScanCleared" xml:space="preserve">
+    <value>Результаты и кэш очищены. Можно начинать новое сканирование.</value>
+</data>
+    <data name="ScanningYourNetwork" xml:space="preserve">
+    <value>Сканирование вашей сети {0}
+IP: {1}
+Поиск FTP-серверов...</value>
+</data>
+    <data name="OpenNetworkFound" xml:space="preserve">
+    <value>Найдена открытая сеть: {0}
+Подключитесь к ней, чтобы найти FTP-серверы.</value>
+</data>
+    <data name="FtpServerFoundStatus" xml:space="preserve">
+    <value>Найден FTP-сервер: {0}:{1}
+{2}
+Анонимный вход: {3}
+{4} мс</value>
+</data>
+    <data name="TryAnonymousLoginOption" xml:space="preserve">
+    <value>Пробовать анонимный вход на найденных серверах</value>
+</data>
+    <data name="TryAnonymousLoginHint" xml:space="preserve">
+    <value>Выполняет вход под именем «anonymous» на каждый найденный FTP-сервер. Включайте только в сетях, которые вам разрешено проверять.</value>
 </data>
 </root>
