@@ -16,14 +16,15 @@ namespace WhisperFTPApp.ViewModels;
 /// <summary>
 /// The file manager page: connection bar, local and remote panes, transfers and the status bar.
 /// </summary>
-public sealed class FileManagerViewModel : ReactiveObject, IDisposable
+internal sealed class FileManagerViewModel : ReactiveObject, IDisposable
 {
     private readonly ConnectionViewModel _connectionViewModel;
     private readonly LocalFileViewModel _localFileViewModel;
     private readonly RemoteFileViewModel _remoteFileViewModel;
     private readonly TransferViewModel _transferViewModel;
 
-    private string _statusMessage = string.Empty;
+    private readonly IStatusService _status;
+    private readonly ObservableAsPropertyHelper<string> _statusMessage;
     private readonly CompositeDisposable _subscriptions = new();
 
     // Cancels the running upload, download or delete; set only while one runs.
@@ -31,18 +32,20 @@ public sealed class FileManagerViewModel : ReactiveObject, IDisposable
 
     // Connection and local files come from the container, which also disposes them. The remote pane and the
     // transfers depend on this page's session, so the page creates (and disposes) them itself.
-    public FileManagerViewModel(IFtpService ftpService, ConnectionViewModel connection, LocalFileViewModel localFiles)
+    public FileManagerViewModel(IFtpService ftpService, ConnectionViewModel connection, LocalFileViewModel localFiles,
+        IStatusService status)
     {
         _connectionViewModel = connection;
         _localFileViewModel = localFiles;
-        // File operations use the settings the session was opened with, not whatever the fields hold now.
-        _remoteFileViewModel = new RemoteFileViewModel(ftpService, GetActiveConfiguration);
-        _transferViewModel = new TransferViewModel(ftpService, GetActiveConfiguration);
+        _status = status;
 
-        _connectionViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
-        _localFileViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
-        _remoteFileViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
-        _transferViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
+        // The status bar shows the latest message reported anywhere in the app (settings included).
+        _statusMessage = status.Messages
+            .ObserveOn(RxApp.MainThreadScheduler)
+            .ToProperty(this, x => x.StatusMessage, string.Empty);
+        // File operations use the settings the session was opened with, not whatever the fields hold now.
+        _remoteFileViewModel = new RemoteFileViewModel(ftpService, GetActiveConfiguration, status);
+        _transferViewModel = new TransferViewModel(ftpService, GetActiveConfiguration, status);
 
         _connectionViewModel.ConnectionEstablished += async (_, _) =>
         {
@@ -69,7 +72,7 @@ public sealed class FileManagerViewModel : ReactiveObject, IDisposable
             .Subscribe(transferRunning));
 
         _subscriptions.ReportErrorsTo(
-            message => StatusMessage = message,
+            status.Report,
             (UploadCommand, nameof(UploadCommand)),
             (DownloadCommand, nameof(DownloadCommand)),
             (DeleteCommand, nameof(DeleteCommand)),
@@ -81,11 +84,7 @@ public sealed class FileManagerViewModel : ReactiveObject, IDisposable
     public RemoteFileViewModel RemoteFiles => _remoteFileViewModel;
     public TransferViewModel Transfer => _transferViewModel;
 
-    public string StatusMessage
-    {
-        get => _statusMessage;
-        set => this.RaiseAndSetIfChanged(ref _statusMessage, value);
-    }
+    public string StatusMessage => _statusMessage.Value;
 
     public ReactiveCommand<Unit, Unit> UploadCommand { get; }
     public ReactiveCommand<Unit, Unit> CancelTransferCommand { get; }
@@ -110,13 +109,13 @@ public sealed class FileManagerViewModel : ReactiveObject, IDisposable
         }
         else
         {
-            StatusMessage = "No items selected for upload";
+            _status.Report("No items selected for upload");
             return;
         }
 
         if (itemsToUpload.Count == 0)
         {
-            StatusMessage = "No items selected for upload";
+            _status.Report("No items selected for upload");
             return;
         }
 
@@ -146,13 +145,13 @@ public sealed class FileManagerViewModel : ReactiveObject, IDisposable
         }
         else
         {
-            StatusMessage = "No items selected for download";
+            _status.Report("No items selected for download");
             return;
         }
 
         if (itemsToDownload.Count == 0)
         {
-            StatusMessage = "No items selected for download";
+            _status.Report("No items selected for download");
             return;
         }
 
@@ -178,19 +177,19 @@ public sealed class FileManagerViewModel : ReactiveObject, IDisposable
         }
         else
         {
-            StatusMessage = "No items selected for deletion";
+            _status.Report("No items selected for deletion");
             return;
         }
 
         if (itemsToDelete.Count == 0)
         {
-            StatusMessage = "No items selected for deletion";
+            _status.Report("No items selected for deletion");
             return;
         }
 
         if (!await ConfirmAsync(CreateDeleteConfirmation(itemsToDelete)).ConfigureAwait(true))
         {
-            StatusMessage = LocalizationService.Instance.GetString("DeleteCancelled");
+            _status.Report(LocalizationService.Instance.GetString("DeleteCancelled"));
             return;
         }
 
@@ -263,6 +262,7 @@ public sealed class FileManagerViewModel : ReactiveObject, IDisposable
         _transferCancellation?.Dispose();
         _transferCancellation = null;
         _subscriptions.Dispose();
+        _statusMessage.Dispose();
         _remoteFileViewModel.Dispose();
 
         UploadCommand.Dispose();

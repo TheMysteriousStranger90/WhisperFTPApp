@@ -42,8 +42,6 @@ internal sealed class SettingsWindowViewModel : ReactiveObject, IDisposable
 
     public ReactiveCommand<Unit, Unit> OpenLogFolderCommand { get; }
 
-    public event EventHandler<StatusChangedEventArgs>? StatusChanged;
-
     public BackgroundSettings BackgroundSettings { get; } = new();
 
     public string SelectedBackground
@@ -56,11 +54,15 @@ internal sealed class SettingsWindowViewModel : ReactiveObject, IDisposable
         }
     }
 
+    private readonly IStatusService _status;
+
     public SettingsWindowViewModel(
         ISettingsService settingsService,
         IBackgroundService backgroundService,
-        LocalizationService localizationService)
+        LocalizationService localizationService,
+        IStatusService status)
     {
+        _status = status;
         ArgumentNullException.ThrowIfNull(settingsService);
         ArgumentNullException.ThrowIfNull(backgroundService);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -87,7 +89,7 @@ internal sealed class SettingsWindowViewModel : ReactiveObject, IDisposable
         });
 
         _subscriptions.ReportErrorsTo(
-            message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
+            message => _status.Report(message),
             (OpenLogFolderCommand, nameof(OpenLogFolderCommand)));
 
         _localizationService = localizationService;

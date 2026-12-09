@@ -1,4 +1,5 @@
 ﻿using WhisperFTPApp.Configurations;
+using WhisperFTPApp.Services;
 using WhisperFTPApp.ViewModels;
 
 namespace WhisperFTPApp.Tests.ViewModels;
@@ -7,6 +8,7 @@ namespace WhisperFTPApp.Tests.ViewModels;
 public sealed class RemoteFileViewModelRefreshTests : IDisposable
 {
     private readonly FakeFtpService _ftpService = new();
+    private readonly StatusService _status = new();
     private readonly RemoteFileViewModel _viewModel;
 
     public RemoteFileViewModelRefreshTests()
@@ -16,12 +18,16 @@ public sealed class RemoteFileViewModelRefreshTests : IDisposable
             FtpAddress = "127.0.0.1",
             Username = "user",
             Password = "secret",
-        });
+        }, _status);
     }
 
     private static TimeSpan Timeout => TimeSpan.FromSeconds(5);
 
-    public void Dispose() => _viewModel.Dispose();
+    public void Dispose()
+    {
+        _viewModel.Dispose();
+        _status.Dispose();
+    }
 
     [Fact]
     public async Task RefreshDirectoryAsync_WhenAnOlderListingAnswersLast_ShowsOnlyTheNewerFolder()

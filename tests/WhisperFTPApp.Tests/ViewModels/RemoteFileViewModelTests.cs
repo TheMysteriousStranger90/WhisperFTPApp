@@ -12,6 +12,7 @@ namespace WhisperFTPApp.Tests.ViewModels;
 /// </summary>
 public sealed class RemoteFileViewModelTests : IAsyncLifetime
 {
+    private readonly StatusService _status = new();
     private TestDatabase _database = null!;
     private FtpService _ftpService = null!;
     private RemoteFileViewModel _viewModel = null!;
@@ -27,13 +28,14 @@ public sealed class RemoteFileViewModelTests : IAsyncLifetime
             Username = "user",
             Password = "secret",
             EnableSsl = false,
-        });
+        }, _status);
     }
 
     public async ValueTask DisposeAsync()
     {
         _viewModel.Dispose();
         await _ftpService.DisposeAsync();
+        _status.Dispose();
         _database.Dispose();
     }
 
@@ -81,7 +83,7 @@ public sealed class RemoteFileViewModelTests : IAsyncLifetime
     {
         // Arrange
         var statusMessages = new List<string>();
-        _viewModel.StatusChanged += (_, e) => statusMessages.Add(e.Message);
+        using var messages = _status.Messages.Subscribe(statusMessages.Add);
 
         // Act
         await _viewModel.NavigateToPathCommand.Execute("/pub");

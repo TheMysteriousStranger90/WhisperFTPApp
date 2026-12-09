@@ -4,6 +4,7 @@ using WhisperFTPApp.Assets;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Models.Transfer;
+using WhisperFTPApp.Services;
 using WhisperFTPApp.ViewModels;
 
 namespace WhisperFTPApp.Tests.ViewModels;
@@ -14,6 +15,8 @@ public sealed class TransferViewModelTests : IDisposable
     private readonly FakeFtpService _ftp = new();
     private readonly TransferViewModel _viewModel;
     private readonly List<string> _statusMessages = [];
+    private readonly StatusService _status = new();
+    private readonly IDisposable _statusSubscription;
 
     public TransferViewModelTests()
     {
@@ -22,13 +25,18 @@ public sealed class TransferViewModelTests : IDisposable
             FtpAddress = "127.0.0.1",
             Username = "user",
             Password = "secret",
-        });
-        _viewModel.StatusChanged += (_, e) => _statusMessages.Add(e.Message);
+        }, _status);
+        _statusSubscription = _status.Messages.Subscribe(_statusMessages.Add);
     }
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
-    public void Dispose() => _directory.Dispose();
+    public void Dispose()
+    {
+        _statusSubscription.Dispose();
+        _status.Dispose();
+        _directory.Dispose();
+    }
 
     [Fact]
     public async Task UploadAsync_WhenOneFileInAFolderFails_ReportsThatFileAndUploadsTheOthers()

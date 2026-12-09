@@ -15,7 +15,10 @@ namespace WhisperFTPApp.ViewModels;
 /// then run file by file: each file succeeds, fails or is skipped on its own, and the overall progress is
 /// measured in bytes. Cancelling stops after the current file's transfer is aborted.
 /// </summary>
-public sealed class TransferViewModel(IFtpService ftpService, Func<FtpConfiguration> configurationFactory)
+public sealed class TransferViewModel(
+    IFtpService ftpService,
+    Func<FtpConfiguration> configurationFactory,
+    IStatusService statusService)
     : ReactiveObject
 {
     private bool _isTransferring;
@@ -41,8 +44,6 @@ public sealed class TransferViewModel(IFtpService ftpService, Func<FtpConfigurat
         get => _currentFileProgress;
         set => this.RaiseAndSetIfChanged(ref _currentFileProgress, value);
     }
-
-    public event EventHandler<StatusChangedEventArgs>? StatusChanged;
 
     public async Task<TransferResult> UploadAsync(TransferRequest request, CancellationToken cancellationToken = default)
     {
@@ -324,7 +325,7 @@ public sealed class TransferViewModel(IFtpService ftpService, Func<FtpConfigurat
         return $" ({string.Join(", ", result.FailedItems.Take(3))}{more})";
     }
 
-    private void ReportStatus(string message) => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message));
+    private void ReportStatus(string message) => statusService.Report(message);
 
     private void HandleFluentFtpException(FtpCommandException ex, string itemName, DeleteResult result)
     {

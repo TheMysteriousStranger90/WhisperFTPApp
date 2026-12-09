@@ -9,6 +9,7 @@ using WhisperFTPApp.Helpers;
 using WhisperFTPApp.Logger;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
+using WhisperFTPApp.Services.Interfaces;
 
 namespace WhisperFTPApp.ViewModels;
 
@@ -25,16 +26,18 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     // A newer refresh cancels the one in progress, so a slow folder cannot overwrite a newer listing.
     private readonly LatestOperation _refreshes = new();
     private readonly CompositeDisposable _subscriptions = new();
+    private readonly IStatusService _status;
 
-    public LocalFileViewModel()
+    public LocalFileViewModel(IStatusService status)
     {
+        _status = status;
         NavigateLocalUpCommand = ReactiveCommand.Create(NavigateLocalUp);
         RefreshLocalCommand = ReactiveCommand.CreateFromTask(RefreshLocalFilesAsync);
         NavigateToLocalDirectoryCommand = ReactiveCommand.Create<FileSystemItem>(NavigateToLocalDirectory);
         BrowseCommand = ReactiveCommand.CreateFromTask(BrowseFilesAsync);
 
         _subscriptions.ReportErrorsTo(
-            message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
+            message => _status.Report(message),
             (NavigateLocalUpCommand, nameof(NavigateLocalUpCommand)),
             (RefreshLocalCommand, nameof(RefreshLocalCommand)),
             (NavigateToLocalDirectoryCommand, nameof(NavigateToLocalDirectoryCommand)),
@@ -66,7 +69,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
                 // No DriveInfo.IsReady here: on a network or optical drive it can block the UI for seconds.
                 // A drive that is not ready is reported by the background refresh.
                 LocalCurrentPath = value.RootDirectory.FullName;
-                StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Selected drive: {value.Name}"));
+                _status.Report($"Selected drive: {value.Name}");
                 _ = RefreshLocalFilesAsync(CancellationToken.None);
             }
         }
@@ -107,8 +110,6 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
     /// The view shows the system folder picker; without a handler nothing is picked.
     /// </summary>
     public Interaction<string, string?> PickFolder { get; } = new();
-
-    public event EventHandler<StatusChangedEventArgs>? StatusChanged;
 
     private void InitializeLocalNavigation()
     {
@@ -180,7 +181,7 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
             LocalItems = new ObservableCollection<FileSystemItem>(items);
             ClearSelection();
             UpdateLocalStats();
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Loaded {items.Count} items from {path}"));
+            _status.Report($"Loaded {items.Count} items from {path}");
         }
         catch (OperationCanceledException) when (refresh.IsCancellationRequested)
         {
@@ -188,13 +189,13 @@ public sealed class LocalFileViewModel : ReactiveObject, IDisposable
         }
         catch (UnauthorizedAccessException ex)
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Access denied: {ex.Message}"));
+            _status.Report($"Access denied: {ex.Message}");
             StaticFileLogger.LogError($"Access denied: {ex.Message}");
             LocalItems = new ObservableCollection<FileSystemItem>();
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Error accessing directory: {ex.Message}"));
+            _status.Report($"Error accessing directory: {ex.Message}");
             StaticFileLogger.LogError($"Error accessing directory: {ex.Message}");
             LocalItems = new ObservableCollection<FileSystemItem>();
         }

@@ -14,6 +14,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     private CertificateTrustStore _trustStore = null!;
     private FtpService _ftpService = null!;
     private SettingsService _settingsService = null!;
+    private readonly StatusService _status = new();
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -29,6 +30,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         _settingsService.Dispose();
+        _status.Dispose();
         await _ftpService.DisposeAsync();
         _database.Dispose();
     }
@@ -39,7 +41,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
         // Arrange: LoadConnectionsAsync returns an empty password when the stored one cannot be decrypted
         using var viewModel = CreateViewModel();
         var statusMessages = new List<string>();
-        viewModel.StatusChanged += (_, e) => statusMessages.Add(e.Message);
+        using var messages = _status.Messages.Subscribe(statusMessages.Add);
         var connection = new FtpConnectionEntity
         {
             Name = "Home NAS",
@@ -112,7 +114,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
         await using var server = new FakeFtpsServer(certificate);
         using var viewModel = CreateViewModel(server.Port);
         var statusMessages = new List<string>();
-        viewModel.StatusChanged += (_, e) => statusMessages.Add(e.Message);
+        using var messages = _status.Messages.Subscribe(statusMessages.Add);
 
         // Act
         var connected = await viewModel.ConnectCommand.Execute();
@@ -356,7 +358,7 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
     }
 
     private ConnectionViewModel CreateViewModel(int port = 21) =>
-        new(_ftpService, _settingsService, _trustStore, TimeProvider.System)
+        new(_ftpService, _settingsService, _trustStore, TimeProvider.System, _status)
         {
             FtpAddress = "127.0.0.1",
             Username = "user",

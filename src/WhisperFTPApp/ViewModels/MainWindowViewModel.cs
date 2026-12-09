@@ -2,7 +2,6 @@
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using ReactiveUI;
-using WhisperFTPApp.Events;
 using WhisperFTPApp.Extensions;
 using WhisperFTPApp.Services.Interfaces;
 
@@ -23,7 +22,8 @@ internal sealed class MainWindowViewModel : ReactiveObject, IDisposable
         FileManagerViewModel fileManager,
         ScanWindowViewModel scan,
         SettingsWindowViewModel settings,
-        IBackgroundService backgroundService)
+        IBackgroundService backgroundService,
+        IStatusService status)
     {
         FileManager = fileManager;
         Scan = scan;
@@ -34,11 +34,8 @@ internal sealed class MainWindowViewModel : ReactiveObject, IDisposable
         ShowScanViewCommand = ReactiveCommand.Create(() => { CurrentPage = Scan; });
         ShowSettingsCommand = ReactiveCommand.Create(() => { CurrentPage = Settings; });
 
-        // The file manager's status bar is the window's status bar, settings messages included.
-        Settings.StatusChanged += OnSettingsStatusChanged;
-
         _subscriptions.ReportErrorsTo(
-            message => FileManager.StatusMessage = message,
+            status.Report,
             (ShowMainViewCommand, nameof(ShowMainViewCommand)),
             (ShowScanViewCommand, nameof(ShowScanViewCommand)),
             (ShowSettingsCommand, nameof(ShowSettingsCommand)));
@@ -71,13 +68,9 @@ internal sealed class MainWindowViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> ShowScanViewCommand { get; }
     public ReactiveCommand<Unit, Unit> ShowSettingsCommand { get; }
 
-    private void OnSettingsStatusChanged(object? sender, StatusChangedEventArgs e) =>
-        FileManager.StatusMessage = e.Message;
-
-    // The pages come from the container, which disposes them; the shell only drops what it subscribed to.
+    // The pages come from the container, which disposes them; the shell only disposes what it created.
     public void Dispose()
     {
-        Settings.StatusChanged -= OnSettingsStatusChanged;
         _subscriptions.Dispose();
         ShowMainViewCommand.Dispose();
         ShowScanViewCommand.Dispose();

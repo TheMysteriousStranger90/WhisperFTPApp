@@ -25,6 +25,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     private readonly ISettingsService _settingsService;
     private readonly ICertificateTrustStore _certificateTrustStore;
     private readonly TimeProvider _timeProvider;
+    private readonly IStatusService _status;
     private readonly CompositeDisposable _subscriptions = new();
 
     private string _ftpAddress = string.Empty;
@@ -49,12 +50,14 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         IFtpService ftpService,
         ISettingsService settingsService,
         ICertificateTrustStore certificateTrustStore,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IStatusService status)
     {
         _ftpService = ftpService;
         _settingsService = settingsService;
         _certificateTrustStore = certificateTrustStore;
         _timeProvider = timeProvider;
+        _status = status;
 
         // Connect, Disconnect and switching to a recent connection all drive the one FTP session:
         // none of them may start while another one runs.
@@ -85,7 +88,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         ShowRecentConnectionsCommand = ReactiveCommand.Create(() => { });
 
         _subscriptions.ReportErrorsTo(
-            message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
+            message => _status.Report(message),
             (ConnectCommand, nameof(ConnectCommand)),
             (DisconnectCommand, nameof(DisconnectCommand)),
             (SwitchConnectionCommand, nameof(SwitchConnectionCommand)),
@@ -206,7 +209,6 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
     /// </summary>
     public FtpConfiguration? ActiveConfiguration => _activeConnection?.Configuration;
 
-    public event EventHandler<StatusChangedEventArgs>? StatusChanged;
     public event EventHandler? ConnectionEstablished;
     public event EventHandler? ConnectionLost;
 
@@ -246,7 +248,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         StaticFileLogger.LogInformation($"Attempting to connect to {FtpAddress}");
         try
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs("Connecting to FTP server..."));
+            _status.Report("Connecting to FTP server...");
 
             // Snapshot the fields: the user may edit them while the connection is being opened.
             var typedAddress = FtpAddress.Trim();
@@ -261,8 +263,8 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
                 if (!await AskToTrustCertificateAsync(ex.Certificate).ConfigureAwait(true))
                 {
                     IsConnected = false;
-                    StatusChanged?.Invoke(this, new StatusChangedEventArgs(
-                        LocalizationService.Instance.GetString("CertificateNotTrusted")));
+                    _status.Report(
+                        LocalizationService.Instance.GetString("CertificateNotTrusted"));
                     return false;
                 }
 
@@ -274,7 +276,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             {
                 _activeConnection = new ActiveConnection(typedAddress, configuration);
                 IsConnected = true;
-                StatusChanged?.Invoke(this, new StatusChangedEventArgs("Connected successfully"));
+                _status.Report("Connected successfully");
                 StaticFileLogger.LogInformation($"Successfully connected to {configuration.FtpAddress}");
                 await SaveConnectionAsync(_activeConnection, cancellationToken).ConfigureAwait(true);
                 ConnectionEstablished?.Invoke(this, EventArgs.Empty);
@@ -283,8 +285,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 
             _activeConnection = null;
             IsConnected = false;
-            StatusChanged?.Invoke(this,
-                new StatusChangedEventArgs("Failed to connect. Please check your credentials."));
+            _status.Report("Failed to connect. Please check your credentials.");
             StaticFileLogger.LogError($"Failed to connect to {FtpAddress}");
             return false;
         }
@@ -292,7 +293,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         {
             _activeConnection = null;
             IsConnected = false;
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Connection error: {ex.Message}"));
+            _status.Report($"Connection error: {ex.Message}");
             StaticFileLogger.LogError($"Connection error: {ex.Message}");
             return false;
         }
@@ -319,13 +320,13 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             await _ftpService.DisconnectAsync(cancellationToken).ConfigureAwait(true);
             _activeConnection = null;
             IsConnected = false;
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs("Disconnected from FTP server"));
+            _status.Report("Disconnected from FTP server");
             StaticFileLogger.LogInformation("Successfully disconnected from FTP server");
             ConnectionLost?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Error disconnecting: {ex.Message}"));
+            _status.Report($"Error disconnecting: {ex.Message}");
             StaticFileLogger.LogError($"Disconnect failed: {ex.Message}");
         }
     }
@@ -336,7 +337,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         Username = string.Empty;
         Password = string.Empty;
         Port = AppConstants.DefaultFtpPort.ToString(CultureInfo.InvariantCulture);
-        StatusChanged?.Invoke(this, new StatusChangedEventArgs("Fields cleared"));
+        _status.Report("Fields cleared");
     }
 
     private Task SaveActiveConnectionAsync(CancellationToken cancellationToken) =>
@@ -402,8 +403,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             if (string.IsNullOrEmpty(connection.Password) && !FtpConnectionValidator.IsAnonymous(connection.Username))
             {
                 // The saved password could not be decrypted (another Windows user or computer): ask for it.
-                StatusChanged?.Invoke(this,
-                    new StatusChangedEventArgs(LocalizationService.Instance.GetString("SavedPasswordUnavailable")));
+                _status.Report(LocalizationService.Instance.GetString("SavedPasswordUnavailable"));
                 return;
             }
 
@@ -411,7 +411,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Error switching connection: {ex.Message}"));
+            _status.Report($"Error switching connection: {ex.Message}");
         }
         finally
         {
@@ -433,7 +433,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Error loading connections: {ex.Message}"));
+            _status.Report($"Error loading connections: {ex.Message}");
             _recentConnections.Clear();
         }
     }
@@ -445,11 +445,11 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         {
             await _settingsService.DeleteConnectionAsync(connection, cancellationToken).ConfigureAwait(true);
             _recentConnections.Remove(connection);
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs("Connection removed from history"));
+            _status.Report("Connection removed from history");
         }
         catch (Exception ex)
         {
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Error removing connection: {ex.Message}"));
+            _status.Report($"Error removing connection: {ex.Message}");
         }
     }
 

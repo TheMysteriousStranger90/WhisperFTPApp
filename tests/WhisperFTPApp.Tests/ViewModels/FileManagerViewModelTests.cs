@@ -15,6 +15,7 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
 {
     private readonly TempDirectory _directory = new();
     private readonly FakeFtpService _ftp = new();
+    private readonly StatusService _status = new();
     private TestDatabase _database = null!;
     private SettingsService _settings = null!;
     private ConnectionViewModel _connection = null!;
@@ -29,14 +30,14 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
         _settings = new SettingsService(_database.ContextFactory, new CredentialEncryptionService(),
             _database.PathManager);
         _connection = new ConnectionViewModel(_ftp, _settings,
-            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System)
+            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System, _status)
         {
             FtpAddress = "127.0.0.1",
             Username = "user",
             Password = "secret",
         };
-        _localFiles = new LocalFileViewModel();
-        _viewModel = new FileManagerViewModel(_ftp, _connection, _localFiles);
+        _localFiles = new LocalFileViewModel(_status);
+        _viewModel = new FileManagerViewModel(_ftp, _connection, _localFiles, _status);
 
         // The remote pane lists "/" after connecting and after every operation.
         _ftp.SetListing("/", FakeFtpService.File("/", "report.pdf", 10));
@@ -51,6 +52,7 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
         _settings.Dispose();
         _database.Dispose();
         _directory.Dispose();
+        _status.Dispose();
         return ValueTask.CompletedTask;
     }
 
@@ -67,6 +69,16 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
         // Assert
         Assert.Empty(_ftp.Deleted);
         Assert.Equal(GetString("DeleteCancelled"), _viewModel.StatusMessage);
+    }
+
+    [Fact]
+    public void StatusMessage_ShowsTheLatestMessageReportedAnywhere()
+    {
+        // Act: the settings page, for one, reports through the same service
+        _status.Report("Background changed");
+
+        // Assert
+        Assert.Equal("Background changed", _viewModel.StatusMessage);
     }
 
     [Fact]
@@ -118,8 +130,8 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
             _viewModel.LocalFiles.SelectedLocalItems.Add(item);
         }
 
-        var transferMessages = new List<string>();
-        _viewModel.Transfer.StatusChanged += (_, e) => transferMessages.Add(e.Message);
+        var statusMessages = new List<string>();
+        using var messages = _status.Messages.Subscribe(statusMessages.Add);
         _ftp.BeforeTransfer = path =>
         {
             if (path.EndsWith("b.txt", StringComparison.Ordinal))
@@ -133,7 +145,7 @@ public sealed class FileManagerViewModelTests : IAsyncLifetime
 
         // Assert
         Assert.Equal(["/a.txt"], _ftp.Uploaded);
-        Assert.Equal(GetString("TransferCancelled"), transferMessages[^1]);
+        Assert.Contains(GetString("TransferCancelled"), statusMessages);
         Assert.False(await _viewModel.CancelTransferCommand.CanExecute.FirstAsync());
     }
 

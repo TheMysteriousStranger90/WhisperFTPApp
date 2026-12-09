@@ -7,6 +7,7 @@ namespace WhisperFTPApp.Tests.ViewModels;
 
 public sealed class MainWindowViewModelTests : IAsyncLifetime
 {
+    private readonly StatusService _status = new();
     private TestDatabase _database = null!;
     private SettingsService _settings = null!;
     private BackgroundService _background = null!;
@@ -27,12 +28,12 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         _background = new BackgroundService(_settings);
         var ftp = new FakeFtpService();
         _connection = new ConnectionViewModel(ftp, _settings,
-            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System);
-        _localFiles = new LocalFileViewModel();
-        _fileManager = new FileManagerViewModel(ftp, _connection, _localFiles);
+            new CertificateTrustStore(_database.ContextFactory, TimeProvider.System), TimeProvider.System, _status);
+        _localFiles = new LocalFileViewModel(_status);
+        _fileManager = new FileManagerViewModel(ftp, _connection, _localFiles, _status);
         _scan = new ScanWindowViewModel(new FakeWifiScanner());
-        _settingsPage = new SettingsWindowViewModel(_settings, _background, LocalizationService.Instance);
-        _viewModel = new MainWindowViewModel(_fileManager, _scan, _settingsPage, _background);
+        _settingsPage = new SettingsWindowViewModel(_settings, _background, LocalizationService.Instance, _status);
+        _viewModel = new MainWindowViewModel(_fileManager, _scan, _settingsPage, _background, _status);
     }
 
     public ValueTask DisposeAsync()
@@ -46,6 +47,7 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         _background.Dispose();
         _settings.Dispose();
         _database.Dispose();
+        _status.Dispose();
         return ValueTask.CompletedTask;
     }
 

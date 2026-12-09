@@ -1,4 +1,5 @@
 ﻿using System.Reactive.Linq;
+using WhisperFTPApp.Services;
 using WhisperFTPApp.ViewModels;
 
 namespace WhisperFTPApp.Tests.ViewModels;
@@ -6,7 +7,13 @@ namespace WhisperFTPApp.Tests.ViewModels;
 public sealed class LocalFileViewModelTests : IDisposable
 {
     private readonly TempDirectory _directory = new();
-    private readonly LocalFileViewModel _viewModel = new();
+    private readonly StatusService _status = new();
+    private readonly LocalFileViewModel _viewModel;
+
+    public LocalFileViewModelTests()
+    {
+        _viewModel = new LocalFileViewModel(_status);
+    }
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -14,6 +21,7 @@ public sealed class LocalFileViewModelTests : IDisposable
     {
         _viewModel.Dispose();
         _directory.Dispose();
+        _status.Dispose();
     }
 
     [Fact]
@@ -108,7 +116,7 @@ public sealed class LocalFileViewModelTests : IDisposable
     {
         // Arrange
         var statusMessages = new List<string>();
-        _viewModel.StatusChanged += (_, e) => statusMessages.Add(e.Message);
+        using var messages = _status.Messages.Subscribe(statusMessages.Add);
         _viewModel.LocalCurrentPath = Path.Combine(_directory.Path, "missing");
 
         // Act
