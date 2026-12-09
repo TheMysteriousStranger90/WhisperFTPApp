@@ -1,16 +1,55 @@
 ﻿using System.Runtime.InteropServices;
+using System.Security.Principal;
+using WhisperFTPApp.Logger;
 
 namespace WhisperFTPApp.Services;
 
+/// <summary>
+/// Allows one running instance per Windows user. All instances of a user share the same database and
+/// settings in %LOCALAPPDATA%, so a second instance (also from another RDP session) must not start;
+/// other users on the same machine are not affected.
+/// </summary>
 public sealed partial class SingleInstanceService : IDisposable
 {
-    private const string MutexName = "Global\\AzioWhisperFTP_SingleInstance_Mutex";
+    private const string MainWindowTitle = "AzioWhisper FTP";
+
+    private readonly string _mutexName;
     private Mutex? _mutex;
     private bool _hasHandle;
 
+    public SingleInstanceService()
+        : this(GetMutexName(WindowsIdentity.GetCurrent().User?.Value))
+    {
+    }
+
+    internal SingleInstanceService(string mutexName)
+    {
+        _mutexName = mutexName;
+    }
+
+    /// <summary>
+    /// "Global\" so that the user's sessions see each other; the user's SID so that different users
+    /// (fast user switching, Remote Desktop) never block each other.
+    /// </summary>
+    internal static string GetMutexName(string? userSid) =>
+        $"Global\\AzioWhisperFTP_SingleInstance_{userSid ?? Environment.UserName}";
+
+    /// <summary>
+    /// <see langword="true"/> if this process may run. If the single-instance check itself cannot be done,
+    /// starting is allowed: a missing guard is better than an app that never opens.
+    /// </summary>
     public bool TryAcquire()
     {
-        _mutex = new Mutex(false, MutexName, out _);
+        try
+        {
+            _mutex = new Mutex(false, _mutexName, out _);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException
+                                       or WaitHandleCannotBeOpenedException)
+        {
+            StaticFileLogger.LogWarning($"Single-instance check unavailable, starting anyway: {ex.Message}");
+            return true;
+        }
 
         try
         {
@@ -18,6 +57,7 @@ public sealed partial class SingleInstanceService : IDisposable
         }
         catch (AbandonedMutexException)
         {
+            // The previous instance crashed without releasing it; we own it now.
             _hasHandle = true;
         }
 
@@ -26,18 +66,19 @@ public sealed partial class SingleInstanceService : IDisposable
 
     public static void BringExistingInstanceToFront()
     {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            return;
-
-        var handle = NativeMethods.FindWindow(null, "AzioWhisper FTP");
-        if (handle != IntPtr.Zero)
+        var handle = NativeMethods.FindWindow(null, MainWindowTitle);
+        if (handle == IntPtr.Zero)
         {
-            NativeMethods.SetForegroundWindow(handle);
-            if (NativeMethods.IsIconic(handle))
-            {
-                NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
-            }
+            return;
         }
+
+        // Restore first: a minimized window cannot become the foreground window.
+        if (NativeMethods.IsIconic(handle))
+        {
+            NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
+        }
+
+        NativeMethods.SetForegroundWindow(handle);
     }
 
     public void Dispose()
@@ -47,6 +88,7 @@ public sealed partial class SingleInstanceService : IDisposable
         if (_hasHandle)
         {
             _mutex.ReleaseMutex();
+            _hasHandle = false;
         }
 
         _mutex.Dispose();
