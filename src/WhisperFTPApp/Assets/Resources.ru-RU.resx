@@ -1,0 +1,594 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+
+<root>
+    <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+        <xsd:element name="root" msdata:IsDataSet="true">
+
+        </xsd:element>
+    </xsd:schema>
+    <resheader name="resmimetype">
+        <value>text/microsoft-resx</value>
+    </resheader>
+    <resheader name="version">
+        <value>1.3</value>
+    </resheader>
+    <resheader name="reader">
+        <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+    </resheader>
+    <resheader name="writer">
+        <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+    </resheader>
+
+    <data name="Connect" xml:space="preserve">
+        <value>Подключиться</value>
+    </data>
+    <data name="Disconnect" xml:space="preserve">
+        <value>Отключиться</value>
+    </data>
+    <data name="Clean" xml:space="preserve">
+        <value>Очистить</value>
+    </data>
+    <data name="Upload" xml:space="preserve">
+        <value>Загрузить</value>
+    </data>
+    <data name="Download" xml:space="preserve">
+        <value>Скачать</value>
+    </data>
+    <data name="Delete" xml:space="preserve">
+        <value>Удалить</value>
+    </data>
+    <data name="Refresh" xml:space="preserve">
+        <value>Обновить</value>
+    </data>
+    <data name="Settings" xml:space="preserve">
+        <value>Настройки</value>
+    </data>
+    <data name="Remote" xml:space="preserve">
+        <value>Удаленный</value>
+    </data>
+    <data name="FtpAddressWatermark" xml:space="preserve">
+        <value>FTP Адрес (ftp://example.com)</value>
+    </data>
+    <data name="Username" xml:space="preserve">
+        <value>Логин</value>
+    </data>
+    <data name="Password" xml:space="preserve">
+        <value>Пароль</value>
+    </data>
+    <data name="Port" xml:space="preserve">
+        <value>Порт</value>
+    </data>
+    <data name="Language" xml:space="preserve">
+        <value>Язык</value>
+    </data>
+    <data name="BackgroundImage" xml:space="preserve">
+        <value>Фоновое изображение</value>
+    </data>
+    <data name="Selected" xml:space="preserve">
+        <value>Выбрано</value>
+    </data>
+    <data name="Logging" xml:space="preserve">
+        <value>Логирование</value>
+    </data>
+    <data name="LoggingDescription" xml:space="preserve">
+        <value>Логи приложения будут сохранены в:</value>
+    </data>
+    <data name="OpenLogFolder" xml:space="preserve">
+        <value>Открыть папку логов</value>
+    </data>
+
+    <data name="WifiScanner" xml:space="preserve">
+        <value>Сканер WiFi сетей</value>
+    </data>
+    <data name="StartScan" xml:space="preserve">
+        <value>Начать сканирование</value>
+    </data>
+    <data name="StopScan" xml:space="preserve">
+        <value>Остановить</value>
+    </data>
+    <data name="AvailableNetworks" xml:space="preserve">
+        <value>Доступные сети</value>
+    </data>
+    <data name="ConnectedNetworks" xml:space="preserve">
+        <value>Подключенные открытые сети с FTP статусом</value>
+    </data>
+    <data name="Signal" xml:space="preserve">
+        <value>Сигнал</value>
+    </data>
+    <data name="Channel" xml:space="preserve">
+        <value>Канал</value>
+    </data>
+    <data name="Security" xml:space="preserve">
+        <value>Безопасность</value>
+    </data>
+    <data name="LastSeen" xml:space="preserve">
+        <value>Последний раз замечен</value>
+    </data>
+    <data name="FtpStatus" xml:space="preserve">
+        <value>FTP Статус</value>
+    </data>
+    <data name="LastConnected" xml:space="preserve">
+        <value>Последнее подключение</value>
+    </data>
+    <data name="ScanStarting" xml:space="preserve">
+        <value>Сканирование...
+• Поиск сетей Wi-Fi
+• Поиск FTP-серверов только в текущей сети
+Ваше подключение не меняется.</value>
+    </data>
+    <data name="ScanStopped" xml:space="preserve">
+        <value>Сканирование остановлено.
+Сетей: {0} (открытых: {1})
+Найдено FTP-серверов: {2}
+Требуют подключения: {3}</value>
+    </data>
+    <data name="ScanComplete" xml:space="preserve">
+        <value>Сканирование завершено.
+Найдено сетей: {0} (открытых: {1})
+FTP-серверов: {2}
+Требуют подключения: {3}</value>
+    </data>
+    <data name="ScanSummary" xml:space="preserve">
+        <value>Всего найдено сетей: {0}
+Открытых сетей: {1}
+Сетей с открытым FTP: {2}</value>
+    </data>
+    <data name="StartHybridScan" xml:space="preserve">
+    <value>Начать гибридное сканирование</value>
+</data>
+    <data name="Clear" xml:space="preserve">
+    <value>Очистить</value>
+</data>
+    <data name="HybridScanMode" xml:space="preserve">
+    <value>РЕЖИМ ГИБРИДНОГО СКАНИРОВАНИЯ</value>
+</data>
+    <data name="WiFiDiscovery" xml:space="preserve">
+    <value>✓ Обнаружение WiFi: Пассивное - находит все сети без подключения</value>
+</data>
+    <data name="FtpScanning" xml:space="preserve">
+    <value>✓ Сканирование FTP: Активное - сканирует ТОЛЬКО вашу текущую сеть</value>
+</data>
+    <data name="NetworksFound" xml:space="preserve">
+    <value>Найдено сетей</value>
+</data>
+    <data name="HostsScanned" xml:space="preserve">
+    <value>Просканировано хостов</value>
+</data>
+    <data name="FtpServers" xml:space="preserve">
+    <value>FTP серверы</value>
+</data>
+    <data name="ScanMode" xml:space="preserve">
+    <value>Режим сканирования</value>
+</data>
+    <data name="AvailableNetworksTab" xml:space="preserve">
+    <value>Доступные сети</value>
+</data>
+    <data name="CurrentNetworkTab" xml:space="preserve">
+    <value>Детали текущей сети</value>
+</data>
+    <data name="FtpServersTab" xml:space="preserve">
+    <value>FTP серверы (текущая сеть)</value>
+</data>
+    <data name="SSID" xml:space="preserve">
+    <value>SSID</value>
+</data>
+    <data name="BSSID" xml:space="preserve">
+    <value>BSSID</value>
+</data>
+    <data name="IPAddress" xml:space="preserve">
+    <value>IP адрес</value>
+</data>
+    <data name="Gateway" xml:space="preserve">
+    <value>Шлюз</value>
+</data>
+    <data name="Subnet" xml:space="preserve">
+    <value>Подсеть</value>
+</data>
+    <data name="ServerType" xml:space="preserve">
+    <value>Тип сервера</value>
+</data>
+    <data name="Anonymous" xml:space="preserve">
+    <value>Анонимный</value>
+</data>
+    <data name="Response" xml:space="preserve">
+    <value>Отклик</value>
+</data>
+    <data name="Banner" xml:space="preserve">
+    <value>Баннер</value>
+</data>
+    <data name="FoundAt" xml:space="preserve">
+    <value>Обнаружен в</value>
+</data>
+    <data name="Speed" xml:space="preserve">
+    <value>Скорость</value>
+</data>
+    <data name="TotalNetworks" xml:space="preserve">
+    <value>Всего сетей: {0}</value>
+</data>
+    <data name="InfoPassiveScan" xml:space="preserve">
+    <value>Инфо: Этот список показывает все обнаруживаемые WiFi сети. Только ваша текущая сеть сканируется на FTP серверы.</value>
+</data>
+    <data name="ViewServerDetails" xml:space="preserve">
+    <value>Посмотреть детали сервера</value>
+</data>
+    <data name="Found" xml:space="preserve">
+    <value>Найдено:</value>
+</data>
+    <data name="ServersInNetwork" xml:space="preserve">
+    <value>сервер(ов) в вашей текущей сети</value>
+</data>
+    <data name="InfoCurrentNetwork" xml:space="preserve">
+    <value>Инфо: Эти FTP серверы находятся в ВАШЕЙ текущей сети. Чтобы просканировать другие сети, сначала подключитесь к ним через настройки сети Windows.</value>
+</data>
+    <data name="TotalNetworksLabel" xml:space="preserve">
+    <value>Всего сетей:</value>
+</data>
+    <data name="WifiUnavailable" xml:space="preserve">
+    <value>Wi-Fi недоступен на этом компьютере: нет беспроводного адаптера или не запущена служба автонастройки WLAN. Для сканирования сети нужен Wi-Fi.</value>
+</data>
+    <data name="SavedPasswordUnavailable" xml:space="preserve">
+    <value>Сохранённый пароль для этого подключения не удаётся прочитать на этом компьютере. Введите пароль и подключитесь снова.</value>
+</data>
+    <data name="CertTrustTitle" xml:space="preserve">
+    <value>Недоверенный сертификат сервера</value>
+</data>
+    <data name="CertTrustMessage" xml:space="preserve">
+    <value>FTPS-сервер предъявил сертификат, который не удалось проверить. Доверяйте ему, только если уверены, что он принадлежит вашему серверу, например самоподписанный сертификат на вашем NAS. Сертификат запоминается для этого сервера и порта; если он изменится, вопрос появится снова.</value>
+</data>
+    <data name="CertServer" xml:space="preserve">
+    <value>Сервер:</value>
+</data>
+    <data name="CertSubject" xml:space="preserve">
+    <value>Субъект:</value>
+</data>
+    <data name="CertIssuer" xml:space="preserve">
+    <value>Издатель:</value>
+</data>
+    <data name="CertValidity" xml:space="preserve">
+    <value>Действителен:</value>
+</data>
+    <data name="CertFingerprint" xml:space="preserve">
+    <value>Отпечаток SHA-256:</value>
+</data>
+    <data name="CertProblemNameMismatch" xml:space="preserve">
+    <value>Сертификат выдан для другого имени сервера.</value>
+</data>
+    <data name="CertProblemUntrusted" xml:space="preserve">
+    <value>Сертификат самоподписанный или выдан неизвестным центром сертификации.</value>
+</data>
+    <data name="CertProblemExpired" xml:space="preserve">
+    <value>Срок действия сертификата истёк или ещё не начался.</value>
+</data>
+    <data name="CertTrustButton" xml:space="preserve">
+    <value>Доверять и подключиться</value>
+</data>
+    <data name="CertCancelButton" xml:space="preserve">
+    <value>Отмена</value>
+</data>
+    <data name="CertificateNotTrusted" xml:space="preserve">
+    <value>Подключение отменено: сертификату сервера не доверили.</value>
+</data>
+    <data name="CommandFailed" xml:space="preserve">
+    <value>Операция не выполнена: {0}</value>
+</data>
+    <data name="TransferCancelled" xml:space="preserve">
+    <value>Передача отменена. Уже переданные файлы сохранены.</value>
+</data>
+    <data name="CancelTransfer" xml:space="preserve">
+    <value>Отменить</value>
+</data>
+    <data name="ProgressTotal" xml:space="preserve">
+    <value>Общий прогресс</value>
+</data>
+    <data name="ProgressCurrentFile" xml:space="preserve">
+    <value>Текущий файл</value>
+</data>
+    <data name="DeleteConfirmTitle" xml:space="preserve">
+    <value>Удаление с сервера</value>
+</data>
+    <data name="DeleteConfirmMessage" xml:space="preserve">
+    <value>Удалить с сервера элементов: {0}? Это действие нельзя отменить.
+
+{1}</value>
+</data>
+    <data name="DeleteConfirmButton" xml:space="preserve">
+    <value>Удалить</value>
+</data>
+    <data name="DeleteCancelled" xml:space="preserve">
+    <value>Удаление отменено</value>
+</data>
+    <data name="Local" xml:space="preserve">
+    <value>Локальный</value>
+</data>
+    <data name="FtpServersLabel" xml:space="preserve">
+    <value>FTP-серверов:</value>
+</data>
+    <data name="ScanModeLabel" xml:space="preserve">
+    <value>Режим сканирования:</value>
+</data>
+    <data name="FoundLabel" xml:space="preserve">
+    <value>Найдено:</value>
+</data>
+    <data name="FtpServer" xml:space="preserve">
+    <value>FTP-сервер</value>
+</data>
+    <data name="SSL" xml:space="preserve">
+    <value>SSL</value>
+</data>
+    <data name="SelectedCountLabel" xml:space="preserve">
+    <value>Выбрано:</value>
+</data>
+    <data name="SelectFolder" xml:space="preserve">
+    <value>Выбрать папку</value>
+</data>
+    <data name="SslTlsOption" xml:space="preserve">
+    <value>SSL/TLS</value>
+</data>
+    <data name="PassiveModeOption" xml:space="preserve">
+    <value>Пассивный режим</value>
+</data>
+    <data name="AllowInvalidCertificatesOption" xml:space="preserve">
+    <value>Разрешить недействительные сертификаты</value>
+</data>
+    <data name="AllowInvalidCertificatesWarning" xml:space="preserve">
+    <value>ВНИМАНИЕ: отключает проверку сертификата. Используйте только для серверов с заведомо просроченным сертификатом.</value>
+</data>
+    <data name="FilesCountLabel" xml:space="preserve">
+    <value>Файлов:</value>
+</data>
+    <data name="TotalSizeLabel" xml:space="preserve">
+    <value>Размер:</value>
+</data>
+    <data name="ColumnName" xml:space="preserve">
+    <value>Имя</value>
+</data>
+    <data name="ColumnSize" xml:space="preserve">
+    <value>Размер</value>
+</data>
+    <data name="ColumnModified" xml:space="preserve">
+    <value>Изменён</value>
+</data>
+    <data name="ColumnType" xml:space="preserve">
+    <value>Тип</value>
+</data>
+    <data name="StatusConnecting" xml:space="preserve">
+    <value>Подключение к FTP-серверу...</value>
+</data>
+    <data name="StatusConnected" xml:space="preserve">
+    <value>Подключено</value>
+</data>
+    <data name="StatusConnectFailed" xml:space="preserve">
+    <value>Не удалось подключиться. Проверьте учётные данные.</value>
+</data>
+    <data name="StatusConnectionError" xml:space="preserve">
+    <value>Ошибка подключения: {0}</value>
+</data>
+    <data name="StatusDisconnected" xml:space="preserve">
+    <value>Отключено от FTP-сервера</value>
+</data>
+    <data name="StatusDisconnectError" xml:space="preserve">
+    <value>Ошибка отключения: {0}</value>
+</data>
+    <data name="StatusFieldsCleared" xml:space="preserve">
+    <value>Поля очищены</value>
+</data>
+    <data name="StatusSwitchConnectionError" xml:space="preserve">
+    <value>Ошибка переключения соединения: {0}</value>
+</data>
+    <data name="StatusLoadConnectionsError" xml:space="preserve">
+    <value>Ошибка загрузки соединений: {0}</value>
+</data>
+    <data name="StatusConnectionRemoved" xml:space="preserve">
+    <value>Соединение удалено из истории</value>
+</data>
+    <data name="StatusRemoveConnectionError" xml:space="preserve">
+    <value>Ошибка удаления соединения: {0}</value>
+</data>
+    <data name="StatusNothingToUpload" xml:space="preserve">
+    <value>Не выбраны элементы для загрузки</value>
+</data>
+    <data name="StatusNothingToDownload" xml:space="preserve">
+    <value>Не выбраны элементы для скачивания</value>
+</data>
+    <data name="StatusNothingToDelete" xml:space="preserve">
+    <value>Не выбраны элементы для удаления</value>
+</data>
+    <data name="StatusDriveSelected" xml:space="preserve">
+    <value>Выбран диск: {0}</value>
+</data>
+    <data name="StatusLocalLoaded" xml:space="preserve">
+    <value>Загружено элементов: {0} из {1}</value>
+</data>
+    <data name="StatusAccessDenied" xml:space="preserve">
+    <value>Доступ запрещён: {0}</value>
+</data>
+    <data name="StatusLocalFolderError" xml:space="preserve">
+    <value>Ошибка доступа к папке: {0}</value>
+</data>
+    <data name="StatusRefreshing" xml:space="preserve">
+    <value>Обновление папки...</value>
+</data>
+    <data name="StatusRefreshed" xml:space="preserve">
+    <value>Папка обновлена (элементов: {0})</value>
+</data>
+    <data name="StatusRefreshTimeout" xml:space="preserve">
+    <value>Тайм-аут обновления: сервер отвечает слишком медленно</value>
+</data>
+    <data name="StatusRefreshFailed" xml:space="preserve">
+    <value>Не удалось обновить папку: {0}</value>
+</data>
+    <data name="StatusNavigationFailed" xml:space="preserve">
+    <value>Не удалось перейти в папку: {0}</value>
+</data>
+    <data name="StatusPreparingUpload" xml:space="preserve">
+    <value>Подготовка загрузки...</value>
+</data>
+    <data name="StatusPreparingDownload" xml:space="preserve">
+    <value>Подготовка скачивания...</value>
+</data>
+    <data name="StatusSkipExistsOnServer" xml:space="preserve">
+    <value>Файл {0} уже есть на сервере, пропускаю...</value>
+</data>
+    <data name="StatusSkipExistsLocally" xml:space="preserve">
+    <value>Файл {0} уже есть на компьютере, пропускаю...</value>
+</data>
+    <data name="StatusUploadFile" xml:space="preserve">
+    <value>Загрузка {0} ({1}/{2})...</value>
+</data>
+    <data name="StatusDownloadFile" xml:space="preserve">
+    <value>Скачивание {0} ({1}/{2})...</value>
+</data>
+    <data name="StatusUploadComplete" xml:space="preserve">
+    <value>Загрузка завершена: успешно {0}, пропущено {1}</value>
+</data>
+    <data name="StatusDownloadComplete" xml:space="preserve">
+    <value>Скачивание завершено: успешно {0}, пропущено {1}</value>
+</data>
+    <data name="StatusUploadFinished" xml:space="preserve">
+    <value>Загрузка завершена с ошибками: успешно {0}, ошибок {1}, пропущено {2}{3}</value>
+</data>
+    <data name="StatusDownloadFinished" xml:space="preserve">
+    <value>Скачивание завершено с ошибками: успешно {0}, ошибок {1}, пропущено {2}{3}</value>
+</data>
+    <data name="StatusUploadFailed" xml:space="preserve">
+    <value>Ошибка загрузки: {0}</value>
+</data>
+    <data name="StatusDownloadFailed" xml:space="preserve">
+    <value>Ошибка скачивания: {0}</value>
+</data>
+    <data name="StatusDeletingCount" xml:space="preserve">
+    <value>Удаление элементов: {0}...</value>
+</data>
+    <data name="StatusDeletingItem" xml:space="preserve">
+    <value>Удаление {0}...</value>
+</data>
+    <data name="StatusDeleteItemError" xml:space="preserve">
+    <value>Ошибка удаления «{0}»: {1}</value>
+</data>
+    <data name="StatusDeleteComplete" xml:space="preserve">
+    <value>Удаление завершено: успешно {0}, ошибок {1}</value>
+</data>
+    <data name="StatusDeleteFailed" xml:space="preserve">
+    <value>Удаление не выполнено</value>
+</data>
+    <data name="StatusDeleteOperationFailed" xml:space="preserve">
+    <value>Ошибка удаления: {0}</value>
+</data>
+    <data name="StatusCannotDelete" xml:space="preserve">
+    <value>Нельзя удалить «{0}»: {1}</value>
+</data>
+    <data name="FtpReason550" xml:space="preserve">
+    <value>Доступ запрещён, или файл/папка не найдены</value>
+</data>
+    <data name="FtpReason553" xml:space="preserve">
+    <value>Недопустимое имя файла</value>
+</data>
+    <data name="FtpReason450" xml:space="preserve">
+    <value>Файл занят или заблокирован</value>
+</data>
+    <data name="FtpReason451" xml:space="preserve">
+    <value>Ошибка сервера при выполнении операции</value>
+</data>
+    <data name="FtpReason502" xml:space="preserve">
+    <value>Команда не поддерживается сервером</value>
+</data>
+    <data name="FtpReasonOther" xml:space="preserve">
+    <value>Ошибка FTP {0}: {1}</value>
+</data>
+    <data name="ScanReady" xml:space="preserve">
+    <value>Готово. Поиск сетей Wi-Fi и FTP-сканирование сети, к которой вы подключены.</value>
+</data>
+    <data name="ScanModeHybrid" xml:space="preserve">
+    <value>Гибридный (безопасный)</value>
+</data>
+    <data name="ScanCancelled" xml:space="preserve">
+    <value>Сканирование отменено. Подключение не менялось.</value>
+</data>
+    <data name="ScanFailed" xml:space="preserve">
+    <value>Ошибка сканирования: {0}</value>
+</data>
+    <data name="AnonymousAllowed" xml:space="preserve">
+    <value>разрешён</value>
+</data>
+    <data name="AnonymousRefused" xml:space="preserve">
+    <value>не разрешён</value>
+</data>
+    <data name="AnonymousNotChecked" xml:space="preserve">
+    <value>не проверялся</value>
+</data>
+    <data name="TlsSupported" xml:space="preserve">
+    <value>поддерживается</value>
+</data>
+    <data name="TlsNotSupported" xml:space="preserve">
+    <value>не поддерживается</value>
+</data>
+    <data name="FtpServerSelected" xml:space="preserve">
+    <value>FTP-сервер {0}:{1}
+Тип: {2}
+Анонимный вход: {3}
+TLS: {4}
+Отклик: {5} мс
+Чтобы подключиться, введите его на странице файлового менеджера.</value>
+</data>
+    <data name="ScanStatusFound" xml:space="preserve">
+    <value>FTP-сервер: {0}</value>
+</data>
+    <data name="ScanStatusNotFound" xml:space="preserve">
+    <value>FTP-серверы не найдены</value>
+</data>
+    <data name="ScanStatusScanning" xml:space="preserve">
+    <value>Сканирование...</value>
+</data>
+    <data name="ScanStatusRequiresConnection" xml:space="preserve">
+    <value>Подключитесь к этой сети, чтобы найти в ней FTP-серверы</value>
+</data>
+    <data name="ScanStatusError" xml:space="preserve">
+    <value>Ошибка сканирования</value>
+</data>
+    <data name="ScanStatusNotScanned" xml:space="preserve">
+    <value>Не сканировалась</value>
+</data>
+    <data name="NetworkStatus" xml:space="preserve">
+    <value>Сеть: {0}
+Сигнал: {1} дБм
+Защита: {2}
+Состояние: {3}</value>
+</data>
+    <data name="ScanExported" xml:space="preserve">
+    <value>Результаты сохранены на рабочий стол:
+{0}</value>
+</data>
+    <data name="ScanExportFailed" xml:space="preserve">
+    <value>Не удалось сохранить результаты: {0}</value>
+</data>
+    <data name="ScanCleared" xml:space="preserve">
+    <value>Результаты и кэш очищены. Можно начинать новое сканирование.</value>
+</data>
+    <data name="ScanningYourNetwork" xml:space="preserve">
+    <value>Сканирование вашей сети {0}
+IP: {1}
+Поиск FTP-серверов...</value>
+</data>
+    <data name="OpenNetworkFound" xml:space="preserve">
+    <value>Найдена открытая сеть: {0}
+Подключитесь к ней, чтобы найти FTP-серверы.</value>
+</data>
+    <data name="FtpServerFoundStatus" xml:space="preserve">
+    <value>Найден FTP-сервер: {0}:{1}
+{2}
+Анонимный вход: {3}
+{4} мс</value>
+</data>
+    <data name="TryAnonymousLoginOption" xml:space="preserve">
+    <value>Пробовать анонимный вход на найденных серверах</value>
+</data>
+    <data name="TryAnonymousLoginHint" xml:space="preserve">
+    <value>Выполняет вход под именем «anonymous» на каждый найденный FTP-сервер. Включайте только в сетях, которые вам разрешено проверять.</value>
+</data>
+    <data name="WifiLocationAccessDenied" xml:space="preserve">
+    <value>Windows не даёт приложениям видеть сети Wi-Fi, пока выключен доступ к расположению. Включите «Службы определения местоположения» и «Разрешить классическим приложениям доступ к расположению» в Параметры &gt; Конфиденциальность и защита &gt; Расположение, затем запустите сканирование снова.</value>
+</data>
+    <data name="OpenLocationSettings" xml:space="preserve">
+    <value>Открыть настройки расположения</value>
+</data>
+</root>

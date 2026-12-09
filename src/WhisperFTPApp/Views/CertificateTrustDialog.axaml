@@ -1,0 +1,64 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:models="using:WhisperFTPApp.Models"
+        x:Class="WhisperFTPApp.Views.CertificateTrustDialog"
+        x:DataType="models:CertificateInfo"
+        Title="{DynamicResource CertTrustTitle}"
+        Width="580"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+    <StackPanel Margin="20" Spacing="14">
+        <TextBlock Text="{DynamicResource CertTrustMessage}" TextWrapping="Wrap" />
+
+        <StackPanel Spacing="4">
+            <TextBlock Text="{DynamicResource CertProblemNameMismatch}" IsVisible="{Binding NameMismatch}"
+                       Foreground="OrangeRed" TextWrapping="Wrap" />
+            <TextBlock Text="{DynamicResource CertProblemUntrusted}" IsVisible="{Binding ChainUntrusted}"
+                       Foreground="OrangeRed" TextWrapping="Wrap" />
+            <TextBlock Text="{DynamicResource CertProblemExpired}" IsVisible="{Binding Expired}"
+                       Foreground="OrangeRed" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="12">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource CertServer}" FontWeight="SemiBold" />
+            <SelectableTextBlock Grid.Row="0" Grid.Column="1" TextWrapping="Wrap">
+                <SelectableTextBlock.Text>
+                    <MultiBinding StringFormat="{}{0}:{1}">
+                        <Binding Path="Host" />
+                        <Binding Path="Port" />
+                    </MultiBinding>
+                </SelectableTextBlock.Text>
+            </SelectableTextBlock>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource CertSubject}" FontWeight="SemiBold" />
+            <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Subject}" TextWrapping="Wrap" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource CertIssuer}" FontWeight="SemiBold" />
+            <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Issuer}" TextWrapping="Wrap" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource CertValidity}" FontWeight="SemiBold" />
+            <SelectableTextBlock Grid.Row="3" Grid.Column="1">
+                <SelectableTextBlock.Text>
+                    <MultiBinding StringFormat="{}{0:yyyy-MM-dd} — {1:yyyy-MM-dd} (UTC)">
+                        <Binding Path="NotBefore" />
+                        <Binding Path="NotAfter" />
+                    </MultiBinding>
+                </SelectableTextBlock.Text>
+            </SelectableTextBlock>
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource CertFingerprint}" FontWeight="SemiBold" />
+            <SelectableTextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DisplayThumbprint}"
+                                 FontFamily="Consolas, Cascadia Mono, monospace" TextWrapping="Wrap" />
+        </Grid>
+
+        <!-- Cancel is the default button: pressing Enter must never trust a certificate. -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="{DynamicResource CertTrustButton}" Click="OnTrustClick" />
+            <Button Content="{DynamicResource CertCancelButton}" Click="OnCancelClick"
+                    IsDefault="True" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

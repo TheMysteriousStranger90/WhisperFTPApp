@@ -9,48 +9,44 @@ on:
         branches: ["master", "develop"]
     workflow_dispatch:
 
+# Least privilege by default; jobs that need more ask for it explicitly.
+permissions:
+    contents: read
+
 env:
-    DOTNET_VERSION: '9.0.x'
-    SOLUTION_NAME: 'WhisperFTPApp.sln'
-    PROJECT_PATH: 'WhisperFTPApp/WhisperFTPApp.csproj'
+    # The .NET SDK version comes from global.json (actions/setup-dotnet global-json-file).
+    SOLUTION_NAME: 'WhisperFTPApp.slnx'
+    PROJECT_PATH: 'src/WhisperFTPApp/WhisperFTPApp.csproj'
+    PUBLISH_PROFILE: 'win-x64'
+    PUBLISH_DIR: './publish/win-x64'
     ARTIFACT_NAME: 'AzioWhisperFTP'
     EXE_NAME: 'AzioWhisperFTP.exe'
+    DOTNET_NOLOGO: true
+    DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
     # ============================================
     # Job 1: Code Quality Checks
     # ============================================
     code-quality:
-        name: Code Quality & Linting
+        name: Code Quality & Formatting
         runs-on: windows-latest
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
-              with:
-                  fetch-depth: 0
+              uses: actions/checkout@v7
 
             - name: Setup .NET
-              uses: actions/setup-dotnet@v4
+              uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: ${{ env.DOTNET_VERSION }}
+                  global-json-file: global.json
 
             - name: Restore dependencies
               run: dotnet restore ${{ env.SOLUTION_NAME }}
 
-            - name: Fix code formatting
-              run: dotnet format ${{ env.SOLUTION_NAME }} --verbosity diagnostic
-
+            # Fails the job when the code does not match .editorconfig; run `dotnet format` locally to fix.
             - name: Check code formatting
-              run: dotnet format ${{ env.SOLUTION_NAME }} --verify-no-changes --verbosity diagnostic
-              continue-on-error: true
-
-            - name: Run Code Analysis
-              run: |
-                  dotnet build ${{ env.SOLUTION_NAME }} `
-                    --configuration Release `
-                    --no-restore `
-                    /p:TreatWarningsAsErrors=false
+              run: dotnet format ${{ env.SOLUTION_NAME }} --verify-no-changes --no-restore --verbosity normal
 
     # ============================================
     # Job 2: Build & Test
@@ -67,26 +63,25 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
-              with:
-                  fetch-depth: 0
+              uses: actions/checkout@v7
 
             - name: Setup .NET
-              uses: actions/setup-dotnet@v4
+              uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: ${{ env.DOTNET_VERSION }}
+                  global-json-file: global.json
 
             - name: Cache NuGet packages
-              uses: actions/cache@v4
+              uses: actions/cache@v6
               with:
                   path: ~/.nuget/packages
-                  key: ${{ runner.os }}-nuget-${{ hashFiles('**/Directory.Packages.props') }}
+                  key: ${{ runner.os }}-nuget-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
                   restore-keys: |
                       ${{ runner.os }}-nuget-
 
             - name: Restore dependencies
               run: dotnet restore ${{ env.SOLUTION_NAME }}
 
+            # Code analysis runs as part of the build (AnalysisMode=All, TreatWarningsAsErrors=true).
             - name: Build
               run: |
                   dotnet build ${{ env.SOLUTION_NAME }} `
@@ -94,30 +89,29 @@ jobs:
                     --no-restore `
                     /p:ContinuousIntegrationBuild=true
 
+            # dotnet test runs in Microsoft.Testing.Platform mode (see "test" in global.json)
             - name: Run Unit Tests
               if: matrix.configuration == 'Release'
               run: |
-                  dotnet test ${{ env.SOLUTION_NAME }} `
+                  dotnet test --solution ${{ env.SOLUTION_NAME }} `
                     --configuration ${{ matrix.configuration }} `
                     --no-build `
-                    --verbosity normal `
-                    --logger "trx;LogFileName=test-results.trx" `
-                    --results-directory ./TestResults
-              continue-on-error: true
+                    --results-directory ./TestResults `
+                    --report-xunit-trx
 
             - name: Upload Test Results
               if: always() && matrix.configuration == 'Release'
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: test-results
                   path: TestResults/**/*.trx
                   retention-days: 7
 
             - name: Upload Build Artifacts (${{ matrix.configuration }})
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: Build-Artifacts-${{ matrix.configuration }}
-                  path: WhisperFTPApp/bin/${{ matrix.configuration }}
+                  path: src/WhisperFTPApp/bin/${{ matrix.configuration }}
                   retention-days: 7
 
     # ============================================
@@ -131,66 +125,83 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Setup .NET
-              uses: actions/setup-dotnet@v4
+              uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: ${{ env.DOTNET_VERSION }}
+                  global-json-file: global.json
 
-            - name: Restore dependencies
-              run: dotnet restore ${{ env.SOLUTION_NAME }}
-
-            - name: Get version from tag or use default
+            - name: Get version from tag or project
               id: version
               run: |
                   if ("${{ github.ref }}" -match "refs/tags/v(.*)") {
                     $version = $matches[1]
                   } else {
-                    $version = "1.2.0-dev.${{ github.run_number }}"
+                    $projectVersion = dotnet msbuild ${{ env.PROJECT_PATH }} -getProperty:InformationalVersion
+                    $version = "$projectVersion-dev.${{ github.run_number }}"
                   }
                   echo "version=$version" >> $env:GITHUB_OUTPUT
                   echo "Version: $version"
 
+            # Self-contained, single-file, ReadyToRun settings live in Properties/PublishProfiles/win-x64.pubxml
             - name: Publish Self-Contained (win-x64)
               run: |
                   dotnet publish ${{ env.PROJECT_PATH }} `
-                    --configuration Release `
-                    --runtime win-x64 `
-                    --self-contained true `
-                    --output ./publish/win-x64 `
-                    /p:PublishSingleFile=true `
-                    /p:PublishTrimmed=false `
-                    /p:PublishReadyToRun=true `
-                    /p:PublishReadyToRunShowWarnings=true `
-                    /p:PublishReadyToRunComposite=true `
-                    /p:EnableCompressionInSingleFile=true `
-                    /p:IncludeNativeLibrariesForSelfExtract=true `
-                    /p:IncludeAllContentForSelfExtract=true `
-                    /p:DebugType=embedded `
-                    /p:DebugSymbols=true `
-                    /p:Version=${{ steps.version.outputs.version }}
+                    -p:PublishProfile=${{ env.PUBLISH_PROFILE }} `
+                    -p:DebugType=embedded `
+                    -p:DebugSymbols=true `
+                    -p:Version=${{ steps.version.outputs.version }} `
+                    -p:InformationalVersion=${{ steps.version.outputs.version }} `
+                    -p:ContinuousIntegrationBuild=true
 
             - name: List published files
-              run: Get-ChildItem -Path ./publish/win-x64 -Recurse
+              run: Get-ChildItem -Path ${{ env.PUBLISH_DIR }} -Recurse
 
             - name: Get file size
               id: filesize
               run: |
-                  $exePath = "./publish/win-x64/${{ env.EXE_NAME }}"
+                  $exePath = "${{ env.PUBLISH_DIR }}/${{ env.EXE_NAME }}"
                   if (Test-Path $exePath) {
                     $sizeBytes = (Get-Item $exePath).Length
                     $sizeMB = [math]::Round($sizeBytes / 1MB, 2)
                     echo "size_mb=$sizeMB" >> $env:GITHUB_OUTPUT
                     echo "Executable size: $sizeMB MB"
                   } else {
-                    echo "size_mb=Unknown" >> $env:GITHUB_OUTPUT
-                    echo "Warning: ${{ env.EXE_NAME }} not found!"
+                    Write-Error "${{ env.EXE_NAME }} not found in ${{ env.PUBLISH_DIR }}"
+                    exit 1
                   }
+
+            - name: Create build info
+              run: |
+                  $buildInfo = @"
+                  Build Information
+                  =================
+                  Application: AzioWhisper FTP
+                  Version: ${{ steps.version.outputs.version }}
+                  Configuration: Release (ReadyToRun without Trimming)
+                  Runtime: win-x64 (self-contained, .NET 10)
+                  Executable: ${{ env.EXE_NAME }}
+                  Executable Size: ${{ steps.filesize.outputs.size_mb }} MB
+
+                  Features:
+                  - Single-file executable
+                  - No .NET Runtime required
+                  - ReadyToRun compilation for faster startup
+                  - Full compatibility (no trimming)
+                  - Compressed native libraries
+                  - Avalonia UI with Fluent theme
+
+                  Build Date: $(Get-Date -AsUTC -Format "yyyy-MM-dd HH:mm:ss") UTC
+                  Commit: ${{ github.sha }}
+                  "@
+
+                  $buildInfo | Out-File -FilePath ${{ env.PUBLISH_DIR }}/BUILD_INFO.txt -Encoding utf8
+                  Write-Output $buildInfo
 
             - name: Create ZIP archive
               run: |
-                  Compress-Archive -Path ./publish/win-x64/* `
+                  Compress-Archive -Path ${{ env.PUBLISH_DIR }}/* `
                     -DestinationPath ./${{ env.ARTIFACT_NAME }}-v${{ steps.version.outputs.version }}-win-x64.zip `
                     -CompressionLevel Optimal
 
@@ -208,41 +219,12 @@ jobs:
                   echo "ZIP size: $zipSizeMB MB"
 
             - name: Upload Build Artifact
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: ${{ env.ARTIFACT_NAME }}-win-x64
                   path: ${{ env.ARTIFACT_NAME }}-v${{ steps.version.outputs.version }}-win-x64.zip
                   retention-days: 90
                   compression-level: 0
-
-            - name: Create build info
-              run: |
-                  $buildInfo = @"
-                  Build Information
-                  =================
-                  Application: AzioWhisper FTP
-                  Version: ${{ steps.version.outputs.version }}
-                  Configuration: Release (ReadyToRun without Trimming)
-                  Runtime: win-x64 (self-contained)
-                  Executable: ${{ env.EXE_NAME }}
-                  Executable Size: ${{ steps.filesize.outputs.size_mb }} MB
-                  ZIP Size: ${{ steps.hash.outputs.zip_size_mb }} MB
-                  SHA256: ${{ steps.hash.outputs.sha256 }}
-
-                  Features:
-                  - Single-file executable
-                  - No .NET Runtime required
-                  - ReadyToRun compilation for faster startup
-                  - Full compatibility (no trimming)
-                  - Compressed native libraries
-                  - Avalonia UI with Fluent theme
-
-                  Build Date: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss UTC")
-                  Commit: ${{ github.sha }}
-                  "@
-
-                  $buildInfo | Out-File -FilePath ./publish/win-x64/BUILD_INFO.txt -Encoding utf8
-                  Write-Output $buildInfo
 
     # ============================================
     # Job 4: Create GitHub Release (on tags)
@@ -257,10 +239,10 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Download artifacts
-              uses: actions/download-artifact@v4
+              uses: actions/download-artifact@v8
               with:
                   name: ${{ env.ARTIFACT_NAME }}-win-x64
                   path: ./artifacts
@@ -303,14 +285,13 @@ jobs:
 
                   - **OS**: Windows 11
                   - **Architecture**: x64 (64-bit)
-                  - **.NET Runtime**: Not required (self-contained)
+                  - **.NET Runtime**: Not required (self-contained, built on .NET 10)
 
                   ## Performance
 
                   This build uses optimized configuration:
-                  - ReadyToRun compilation for 30-40% faster startup
+                  - ReadyToRun compilation for faster startup
                   - No trimming = full compatibility
-                  - Server GC for better performance
                   - Tiered compilation enabled
                   - Single-file deployment
 
@@ -327,14 +308,13 @@ jobs:
 
                   ---
 
-                  **Full Changelog**: https://github.com/${{ github.repository }}/compare/v1.1.0...$version
                   **Documentation**: https://github.com/${{ github.repository }}/blob/master/README.md
                   "@
 
                   $notes | Out-File -FilePath release_notes.md -Encoding utf8
 
             - name: Create GitHub Release
-              uses: softprops/action-gh-release@v2
+              uses: softprops/action-gh-release@v3
               with:
                   files: ./artifacts/*.zip
                   body_path: release_notes.md
@@ -356,12 +336,12 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Setup .NET
-              uses: actions/setup-dotnet@v4
+              uses: actions/setup-dotnet@v6
               with:
-                  dotnet-version: ${{ env.DOTNET_VERSION }}
+                  global-json-file: global.json
 
             - name: Restore dependencies
               run: dotnet restore ${{ env.SOLUTION_NAME }}
@@ -377,7 +357,6 @@ jobs:
                   } else {
                     Write-Output "No vulnerable packages found"
                   }
-              continue-on-error: true
 
     # ============================================
     # Job 6: Dependency Review (PRs only)
@@ -392,10 +371,10 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@v7
 
             - name: Dependency Review
-              uses: actions/dependency-review-action@v4
+              uses: actions/dependency-review-action@v5
               with:
                   fail-on-severity: moderate
                   deny-licenses: GPL-2.0, GPL-3.0

@@ -1,0 +1,600 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+
+<root>
+    <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+        <xsd:element name="root" msdata:IsDataSet="true">
+
+        </xsd:element>
+    </xsd:schema>
+    <resheader name="resmimetype">
+        <value>text/microsoft-resx</value>
+    </resheader>
+    <resheader name="version">
+        <value>1.3</value>
+    </resheader>
+    <resheader name="reader">
+        <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=2.0.0.0, Culture=neutral,
+            PublicKeyToken=b77a5c561934e089
+        </value>
+    </resheader>
+    <resheader name="writer">
+        <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.0.0, Culture=neutral,
+            PublicKeyToken=b77a5c561934e089
+        </value>
+    </resheader>
+
+    <data name="Connect" xml:space="preserve">
+        <value>Connect</value>
+    </data>
+    <data name="Disconnect" xml:space="preserve">
+        <value>Disconnect</value>
+    </data>
+    <data name="Clean" xml:space="preserve">
+        <value>Clean</value>
+    </data>
+    <data name="Upload" xml:space="preserve">
+        <value>Upload</value>
+    </data>
+    <data name="Download" xml:space="preserve">
+        <value>Download</value>
+    </data>
+    <data name="Delete" xml:space="preserve">
+        <value>Delete</value>
+    </data>
+    <data name="Refresh" xml:space="preserve">
+        <value>Refresh</value>
+    </data>
+    <data name="Settings" xml:space="preserve">
+        <value>Settings</value>
+    </data>
+    <data name="Remote" xml:space="preserve">
+        <value>Remote</value>
+    </data>
+    <data name="FtpAddressWatermark" xml:space="preserve">
+        <value>FTP Address (ftp://example.com)</value>
+    </data>
+    <data name="Username" xml:space="preserve">
+        <value>Username</value>
+    </data>
+    <data name="Password" xml:space="preserve">
+        <value>Password</value>
+    </data>
+    <data name="Port" xml:space="preserve">
+        <value>Port</value>
+    </data>
+    <data name="Language" xml:space="preserve">
+        <value>Language</value>
+    </data>
+    <data name="BackgroundImage" xml:space="preserve">
+        <value>Background Image</value>
+    </data>
+    <data name="Selected" xml:space="preserve">
+        <value>Selected</value>
+    </data>
+    <data name="Logging" xml:space="preserve">
+        <value>Logging</value>
+    </data>
+    <data name="LoggingDescription" xml:space="preserve">
+        <value>Application logs will be saved to:</value>
+    </data>
+    <data name="OpenLogFolder" xml:space="preserve">
+        <value>Open Log Folder</value>
+    </data>
+
+
+    <data name="WifiScanner" xml:space="preserve">
+        <value>WiFi Network Scanner</value>
+    </data>
+    <data name="StartScan" xml:space="preserve">
+        <value>Start Scan</value>
+    </data>
+    <data name="StopScan" xml:space="preserve">
+        <value>Stop</value>
+    </data>
+    <data name="AvailableNetworks" xml:space="preserve">
+        <value>Available Networks</value>
+    </data>
+    <data name="ConnectedNetworks" xml:space="preserve">
+        <value>Connected Open Networks with FTP Status</value>
+    </data>
+    <data name="Signal" xml:space="preserve">
+        <value>Signal</value>
+    </data>
+    <data name="Channel" xml:space="preserve">
+        <value>Channel</value>
+    </data>
+    <data name="Security" xml:space="preserve">
+        <value>Security</value>
+    </data>
+    <data name="LastSeen" xml:space="preserve">
+        <value>Last Seen</value>
+    </data>
+    <data name="FtpStatus" xml:space="preserve">
+        <value>FTP Status</value>
+    </data>
+    <data name="LastConnected" xml:space="preserve">
+        <value>Last Connected</value>
+    </data>
+    <data name="ScanStarting" xml:space="preserve">
+        <value>Scanning...
+• Discovering Wi-Fi networks
+• Looking for FTP servers in your current network only
+Your connection stays as it is.</value>
+    </data>
+    <data name="ScanStopped" xml:space="preserve">
+        <value>Scan stopped.
+Networks: {0} (open: {1})
+FTP servers found: {2}
+Need a connection to scan: {3}</value>
+    </data>
+    <data name="ScanComplete" xml:space="preserve">
+        <value>Scan complete.
+Networks found: {0} (open: {1})
+FTP servers: {2}
+Need a connection to scan: {3}</value>
+    </data>
+    <data name="ScanSummary" xml:space="preserve">
+        <value>Total networks found: {0}
+Open networks: {1}
+Networks with open FTP: {2}</value>
+    </data>
+    <data name="StartHybridScan" xml:space="preserve">
+    <value>Start Hybrid Scan</value>
+</data>
+    <data name="Clear" xml:space="preserve">
+    <value>Clear</value>
+</data>
+    <data name="HybridScanMode" xml:space="preserve">
+    <value>HYBRID SCAN MODE</value>
+</data>
+    <data name="WiFiDiscovery" xml:space="preserve">
+    <value>✓ WiFi Discovery: Passive - finds all networks without connecting</value>
+</data>
+    <data name="FtpScanning" xml:space="preserve">
+    <value>✓ FTP Scanning: Active - scans ONLY your current network</value>
+</data>
+    <data name="NetworksFound" xml:space="preserve">
+    <value>Networks Found</value>
+</data>
+    <data name="HostsScanned" xml:space="preserve">
+    <value>Hosts Scanned</value>
+</data>
+    <data name="FtpServers" xml:space="preserve">
+    <value>FTP Servers</value>
+</data>
+    <data name="ScanMode" xml:space="preserve">
+    <value>Scan Mode</value>
+</data>
+    <data name="AvailableNetworksTab" xml:space="preserve">
+    <value>Available Networks</value>
+</data>
+    <data name="CurrentNetworkTab" xml:space="preserve">
+    <value>Current Network Details</value>
+</data>
+    <data name="FtpServersTab" xml:space="preserve">
+    <value>FTP Servers (Current Network)</value>
+</data>
+    <data name="SSID" xml:space="preserve">
+    <value>SSID</value>
+</data>
+    <data name="BSSID" xml:space="preserve">
+    <value>BSSID</value>
+</data>
+    <data name="IPAddress" xml:space="preserve">
+    <value>IP Address</value>
+</data>
+    <data name="Gateway" xml:space="preserve">
+    <value>Gateway</value>
+</data>
+    <data name="Subnet" xml:space="preserve">
+    <value>Subnet</value>
+</data>
+    <data name="ServerType" xml:space="preserve">
+    <value>Server Type</value>
+</data>
+    <data name="Anonymous" xml:space="preserve">
+    <value>Anonymous</value>
+</data>
+    <data name="SSL" xml:space="preserve">
+    <value>SSL</value>
+</data>
+    <data name="Response" xml:space="preserve">
+    <value>Response</value>
+</data>
+    <data name="Banner" xml:space="preserve">
+    <value>Banner</value>
+</data>
+    <data name="FoundAt" xml:space="preserve">
+    <value>Found At</value>
+</data>
+    <data name="Speed" xml:space="preserve">
+    <value>Speed</value>
+</data>
+    <data name="TotalNetworks" xml:space="preserve">
+    <value>Total Networks: {0}</value>
+</data>
+    <data name="InfoPassiveScan" xml:space="preserve">
+    <value>Info: This list shows all discoverable WiFi networks. Only your current network is scanned for FTP servers.</value>
+</data>
+    <data name="ViewServerDetails" xml:space="preserve">
+    <value>View Server Details</value>
+</data>
+    <data name="Found" xml:space="preserve">
+    <value>Found:</value>
+</data>
+    <data name="ServersInNetwork" xml:space="preserve">
+    <value>server(s) in your current network</value>
+</data>
+    <data name="InfoCurrentNetwork" xml:space="preserve">
+    <value>Info: These FTP servers are in YOUR current network. To scan other networks, connect to them first using Windows network settings.</value>
+</data>
+<data name="TotalNetworksLabel" xml:space="preserve">
+    <value>Total Networks:</value>
+</data>
+    <data name="WifiUnavailable" xml:space="preserve">
+    <value>Wi-Fi is not available on this computer: there is no wireless adapter or the WLAN AutoConfig service is not running. Network scanning needs Wi-Fi.</value>
+</data>
+    <data name="SavedPasswordUnavailable" xml:space="preserve">
+    <value>The saved password for this connection cannot be read on this computer. Enter the password and connect again.</value>
+</data>
+    <data name="CertTrustTitle" xml:space="preserve">
+    <value>Untrusted server certificate</value>
+</data>
+    <data name="CertTrustMessage" xml:space="preserve">
+    <value>The FTPS server presented a certificate that could not be verified. Trust it only if you are sure it belongs to your server, for example a self-signed certificate on your own NAS. The certificate is remembered for this server and port; if it ever changes, you will be asked again.</value>
+</data>
+    <data name="CertServer" xml:space="preserve">
+    <value>Server:</value>
+</data>
+    <data name="CertSubject" xml:space="preserve">
+    <value>Subject:</value>
+</data>
+    <data name="CertIssuer" xml:space="preserve">
+    <value>Issuer:</value>
+</data>
+    <data name="CertValidity" xml:space="preserve">
+    <value>Valid:</value>
+</data>
+    <data name="CertFingerprint" xml:space="preserve">
+    <value>SHA-256 fingerprint:</value>
+</data>
+    <data name="CertProblemNameMismatch" xml:space="preserve">
+    <value>The certificate was issued for a different server name.</value>
+</data>
+    <data name="CertProblemUntrusted" xml:space="preserve">
+    <value>The certificate is self-signed or issued by an unknown certificate authority.</value>
+</data>
+    <data name="CertProblemExpired" xml:space="preserve">
+    <value>The certificate has expired or is not valid yet.</value>
+</data>
+    <data name="CertTrustButton" xml:space="preserve">
+    <value>Trust and connect</value>
+</data>
+    <data name="CertCancelButton" xml:space="preserve">
+    <value>Cancel</value>
+</data>
+    <data name="CertificateNotTrusted" xml:space="preserve">
+    <value>Connection cancelled: the server certificate was not trusted.</value>
+</data>
+    <data name="CommandFailed" xml:space="preserve">
+    <value>Operation failed: {0}</value>
+</data>
+    <data name="TransferCancelled" xml:space="preserve">
+    <value>Transfer cancelled. Files that were already transferred were kept.</value>
+</data>
+    <data name="CancelTransfer" xml:space="preserve">
+    <value>Cancel</value>
+</data>
+    <data name="ProgressTotal" xml:space="preserve">
+    <value>Total progress</value>
+</data>
+    <data name="ProgressCurrentFile" xml:space="preserve">
+    <value>Current file</value>
+</data>
+    <data name="DeleteConfirmTitle" xml:space="preserve">
+    <value>Delete from server</value>
+</data>
+    <data name="DeleteConfirmMessage" xml:space="preserve">
+    <value>Delete {0} item(s) from the server? This cannot be undone.
+
+{1}</value>
+</data>
+    <data name="DeleteConfirmButton" xml:space="preserve">
+    <value>Delete</value>
+</data>
+    <data name="DeleteCancelled" xml:space="preserve">
+    <value>Deletion cancelled</value>
+</data>
+    <data name="Local" xml:space="preserve">
+    <value>Local</value>
+</data>
+    <data name="FtpServersLabel" xml:space="preserve">
+    <value>FTP servers:</value>
+</data>
+    <data name="ScanModeLabel" xml:space="preserve">
+    <value>Scan mode:</value>
+</data>
+    <data name="FoundLabel" xml:space="preserve">
+    <value>Found:</value>
+</data>
+    <data name="FtpServer" xml:space="preserve">
+    <value>FTP server</value>
+</data>
+    <data name="SelectedCountLabel" xml:space="preserve">
+    <value>Selected:</value>
+</data>
+    <data name="SelectFolder" xml:space="preserve">
+    <value>Select folder</value>
+</data>
+    <data name="SslTlsOption" xml:space="preserve">
+    <value>SSL/TLS</value>
+</data>
+    <data name="PassiveModeOption" xml:space="preserve">
+    <value>Passive</value>
+</data>
+    <data name="AllowInvalidCertificatesOption" xml:space="preserve">
+    <value>Allow invalid/expired certificates</value>
+</data>
+    <data name="AllowInvalidCertificatesWarning" xml:space="preserve">
+    <value>WARNING: Disables certificate validation. Use only for servers with known expired certificates.</value>
+</data>
+    <data name="FilesCountLabel" xml:space="preserve">
+    <value>Files:</value>
+</data>
+    <data name="TotalSizeLabel" xml:space="preserve">
+    <value>Size:</value>
+</data>
+    <data name="ColumnName" xml:space="preserve">
+    <value>Name</value>
+</data>
+    <data name="ColumnSize" xml:space="preserve">
+    <value>Size</value>
+</data>
+    <data name="ColumnModified" xml:space="preserve">
+    <value>Modified</value>
+</data>
+    <data name="ColumnType" xml:space="preserve">
+    <value>Type</value>
+</data>
+    <data name="StatusConnecting" xml:space="preserve">
+    <value>Connecting to FTP server...</value>
+</data>
+    <data name="StatusConnected" xml:space="preserve">
+    <value>Connected successfully</value>
+</data>
+    <data name="StatusConnectFailed" xml:space="preserve">
+    <value>Failed to connect. Please check your credentials.</value>
+</data>
+    <data name="StatusConnectionError" xml:space="preserve">
+    <value>Connection error: {0}</value>
+</data>
+    <data name="StatusDisconnected" xml:space="preserve">
+    <value>Disconnected from FTP server</value>
+</data>
+    <data name="StatusDisconnectError" xml:space="preserve">
+    <value>Error disconnecting: {0}</value>
+</data>
+    <data name="StatusFieldsCleared" xml:space="preserve">
+    <value>Fields cleared</value>
+</data>
+    <data name="StatusSwitchConnectionError" xml:space="preserve">
+    <value>Error switching connection: {0}</value>
+</data>
+    <data name="StatusLoadConnectionsError" xml:space="preserve">
+    <value>Error loading connections: {0}</value>
+</data>
+    <data name="StatusConnectionRemoved" xml:space="preserve">
+    <value>Connection removed from history</value>
+</data>
+    <data name="StatusRemoveConnectionError" xml:space="preserve">
+    <value>Error removing connection: {0}</value>
+</data>
+    <data name="StatusNothingToUpload" xml:space="preserve">
+    <value>No items selected for upload</value>
+</data>
+    <data name="StatusNothingToDownload" xml:space="preserve">
+    <value>No items selected for download</value>
+</data>
+    <data name="StatusNothingToDelete" xml:space="preserve">
+    <value>No items selected for deletion</value>
+</data>
+    <data name="StatusDriveSelected" xml:space="preserve">
+    <value>Selected drive: {0}</value>
+</data>
+    <data name="StatusLocalLoaded" xml:space="preserve">
+    <value>Loaded {0} items from {1}</value>
+</data>
+    <data name="StatusAccessDenied" xml:space="preserve">
+    <value>Access denied: {0}</value>
+</data>
+    <data name="StatusLocalFolderError" xml:space="preserve">
+    <value>Error accessing directory: {0}</value>
+</data>
+    <data name="StatusRefreshing" xml:space="preserve">
+    <value>Refreshing directory...</value>
+</data>
+    <data name="StatusRefreshed" xml:space="preserve">
+    <value>Directory refreshed ({0} items)</value>
+</data>
+    <data name="StatusRefreshTimeout" xml:space="preserve">
+    <value>Refresh timeout - server response too slow</value>
+</data>
+    <data name="StatusRefreshFailed" xml:space="preserve">
+    <value>Refresh failed: {0}</value>
+</data>
+    <data name="StatusNavigationFailed" xml:space="preserve">
+    <value>Navigation failed: {0}</value>
+</data>
+    <data name="StatusPreparingUpload" xml:space="preserve">
+    <value>Preparing upload...</value>
+</data>
+    <data name="StatusPreparingDownload" xml:space="preserve">
+    <value>Preparing download...</value>
+</data>
+    <data name="StatusSkipExistsOnServer" xml:space="preserve">
+    <value>File {0} already exists on the server. Skipping...</value>
+</data>
+    <data name="StatusSkipExistsLocally" xml:space="preserve">
+    <value>File {0} already exists locally. Skipping...</value>
+</data>
+    <data name="StatusUploadFile" xml:space="preserve">
+    <value>Uploading {0} ({1}/{2})...</value>
+</data>
+    <data name="StatusDownloadFile" xml:space="preserve">
+    <value>Downloading {0} ({1}/{2})...</value>
+</data>
+    <data name="StatusUploadComplete" xml:space="preserve">
+    <value>Upload complete: {0} succeeded, {1} skipped</value>
+</data>
+    <data name="StatusDownloadComplete" xml:space="preserve">
+    <value>Download complete: {0} succeeded, {1} skipped</value>
+</data>
+    <data name="StatusUploadFinished" xml:space="preserve">
+    <value>Upload finished: {0} succeeded, {1} failed, {2} skipped{3}</value>
+</data>
+    <data name="StatusDownloadFinished" xml:space="preserve">
+    <value>Download finished: {0} succeeded, {1} failed, {2} skipped{3}</value>
+</data>
+    <data name="StatusUploadFailed" xml:space="preserve">
+    <value>Upload failed: {0}</value>
+</data>
+    <data name="StatusDownloadFailed" xml:space="preserve">
+    <value>Download failed: {0}</value>
+</data>
+    <data name="StatusDeletingCount" xml:space="preserve">
+    <value>Deleting {0} item(s)...</value>
+</data>
+    <data name="StatusDeletingItem" xml:space="preserve">
+    <value>Deleting {0}...</value>
+</data>
+    <data name="StatusDeleteItemError" xml:space="preserve">
+    <value>Error deleting '{0}': {1}</value>
+</data>
+    <data name="StatusDeleteComplete" xml:space="preserve">
+    <value>Delete complete: {0} succeeded, {1} failed</value>
+</data>
+    <data name="StatusDeleteFailed" xml:space="preserve">
+    <value>Delete failed</value>
+</data>
+    <data name="StatusDeleteOperationFailed" xml:space="preserve">
+    <value>Delete operation failed: {0}</value>
+</data>
+    <data name="StatusCannotDelete" xml:space="preserve">
+    <value>Cannot delete '{0}': {1}</value>
+</data>
+    <data name="FtpReason550" xml:space="preserve">
+    <value>Access denied or file/folder not found</value>
+</data>
+    <data name="FtpReason553" xml:space="preserve">
+    <value>File name not allowed</value>
+</data>
+    <data name="FtpReason450" xml:space="preserve">
+    <value>File busy or locked</value>
+</data>
+    <data name="FtpReason451" xml:space="preserve">
+    <value>Server error during operation</value>
+</data>
+    <data name="FtpReason502" xml:space="preserve">
+    <value>Command not implemented on server</value>
+</data>
+    <data name="FtpReasonOther" xml:space="preserve">
+    <value>FTP error {0}: {1}</value>
+</data>
+    <data name="ScanReady" xml:space="preserve">
+    <value>Ready. Wi-Fi discovery + FTP scan of the network you are connected to.</value>
+</data>
+    <data name="ScanModeHybrid" xml:space="preserve">
+    <value>Hybrid (safe)</value>
+</data>
+    <data name="ScanCancelled" xml:space="preserve">
+    <value>Scan cancelled. Your connection was not changed.</value>
+</data>
+    <data name="ScanFailed" xml:space="preserve">
+    <value>Scan failed: {0}</value>
+</data>
+    <data name="AnonymousAllowed" xml:space="preserve">
+    <value>allowed</value>
+</data>
+    <data name="AnonymousRefused" xml:space="preserve">
+    <value>not allowed</value>
+</data>
+    <data name="AnonymousNotChecked" xml:space="preserve">
+    <value>not checked</value>
+</data>
+    <data name="TlsSupported" xml:space="preserve">
+    <value>supported</value>
+</data>
+    <data name="TlsNotSupported" xml:space="preserve">
+    <value>not supported</value>
+</data>
+    <data name="FtpServerSelected" xml:space="preserve">
+    <value>FTP server {0}:{1}
+Type: {2}
+Anonymous login: {3}
+TLS: {4}
+Response: {5} ms
+Enter it on the file manager page to connect.</value>
+</data>
+    <data name="ScanStatusFound" xml:space="preserve">
+    <value>FTP server: {0}</value>
+</data>
+    <data name="ScanStatusNotFound" xml:space="preserve">
+    <value>No FTP servers found</value>
+</data>
+    <data name="ScanStatusScanning" xml:space="preserve">
+    <value>Scanning...</value>
+</data>
+    <data name="ScanStatusRequiresConnection" xml:space="preserve">
+    <value>Connect to this network to scan it for FTP</value>
+</data>
+    <data name="ScanStatusError" xml:space="preserve">
+    <value>Scan error</value>
+</data>
+    <data name="ScanStatusNotScanned" xml:space="preserve">
+    <value>Not scanned</value>
+</data>
+    <data name="NetworkStatus" xml:space="preserve">
+    <value>Network: {0}
+Signal: {1} dBm
+Security: {2}
+Status: {3}</value>
+</data>
+    <data name="ScanExported" xml:space="preserve">
+    <value>Results exported to the desktop:
+{0}</value>
+</data>
+    <data name="ScanExportFailed" xml:space="preserve">
+    <value>Export failed: {0}</value>
+</data>
+    <data name="ScanCleared" xml:space="preserve">
+    <value>Results and cache cleared. Ready for a new scan.</value>
+</data>
+    <data name="ScanningYourNetwork" xml:space="preserve">
+    <value>Scanning your network {0}
+IP: {1}
+Looking for FTP servers...</value>
+</data>
+    <data name="OpenNetworkFound" xml:space="preserve">
+    <value>Open network found: {0}
+Connect to it to scan it for FTP.</value>
+</data>
+    <data name="FtpServerFoundStatus" xml:space="preserve">
+    <value>FTP server found: {0}:{1}
+{2}
+Anonymous login: {3}
+{4} ms</value>
+</data>
+    <data name="TryAnonymousLoginOption" xml:space="preserve">
+    <value>Try anonymous login on servers found</value>
+</data>
+    <data name="TryAnonymousLoginHint" xml:space="preserve">
+    <value>Logs in as "anonymous" to every FTP server found. Use it only on networks you are allowed to test.</value>
+</data>
+    <data name="WifiLocationAccessDenied" xml:space="preserve">
+    <value>Windows does not let apps see Wi-Fi networks while location access is off. Turn on "Location services" and "Let desktop apps access your location" in Settings &gt; Privacy &amp; security &gt; Location, then start the scan again.</value>
+</data>
+    <data name="OpenLocationSettings" xml:space="preserve">
+    <value>Open location settings</value>
+</data>
+</root>

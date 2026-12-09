@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <!-- Same TFM as the app: it is Windows-only (DPAPI, managedwifi) -->
+        <TargetFramework>net10.0-windows</TargetFramework>
+        <!-- xUnit v3 test projects are self-hosting executables on Microsoft.Testing.Platform -->
+        <OutputType>Exe</OutputType>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>true</IsTestProject>
+        <RootNamespace>WhisperFTPApp.Tests</RootNamespace>
+
+        <!-- CA1707: test names follow Method_Scenario_ExpectedResult and need underscores -->
+        <NoWarn>$(NoWarn);CA1707</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="xunit.v3"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\WhisperFTPApp\WhisperFTPApp.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Xunit"/>
+    </ItemGroup>
+</Project>

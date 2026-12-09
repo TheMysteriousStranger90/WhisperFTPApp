@@ -1,0 +1,127 @@
+﻿<!--
+    Author: Bohdan Harabadzhyu
+    Description: AzioWhisper FTP is designed for seamless file management and transfer operations.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>WinExe</OutputType>
+        <!-- Windows-only: DPAPI (ProtectedData), managedwifi (wlanapi) and user32 interop -->
+        <TargetFramework>net10.0-windows</TargetFramework>
+
+        <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+        <!-- Required by the source-generated [LibraryImport] marshalling code (SYSLIB1062) -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+        <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+        <ApplicationIcon>./Assets/icon.ico</ApplicationIcon>
+
+        <!-- Assembly Naming -->
+        <AssemblyName>AzioWhisperFTP</AssemblyName>
+        <RootNamespace>WhisperFTPApp</RootNamespace>
+
+        <!-- Version Info -->
+        <Version>1.5.0</Version>
+        <AssemblyVersion>1.5.0.0</AssemblyVersion>
+        <FileVersion>1.5.0.0</FileVersion>
+        <InformationalVersion>1.5.0</InformationalVersion>
+
+        <!-- Product Info (Authors, Company, Product, Copyright, Repository: see Directory.Build.props) -->
+        <Description>AzioWhisper FTP is designed for seamless file management and transfer operations.</Description>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+
+        <!-- Publishing settings (self-contained, single file, ReadyToRun): Properties/PublishProfiles/win-x64.pubxml -->
+
+        <!-- Debug Settings -->
+        <DebugType>embedded</DebugType>
+        <DebugSymbols>true</DebugSymbols>
+    </PropertyGroup>
+
+    <!-- Release Configuration -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <Optimize>true</Optimize>
+        <DebugType>none</DebugType>
+        <DebugSymbols>false</DebugSymbols>
+        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    </PropertyGroup>
+
+    <!-- Debug Configuration -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+        <Optimize>false</Optimize>
+        <DefineConstants>$(DefineConstants);DEBUG;TRACE</DefineConstants>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- Most types are internal; the test project needs access to them -->
+        <InternalsVisibleTo Include="WhisperFTPApp.Tests"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <AvaloniaResource Include="Styles\**"/>
+        <!-- Images and the icon only; resx files and designer code are not avares assets -->
+        <AvaloniaResource Include="Assets\*.jpg;Assets\*.png;Assets\*.ico"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Avalonia Packages -->
+        <PackageReference Include="Avalonia"/>
+        <PackageReference Include="Avalonia.Desktop"/>
+        <PackageReference Include="Avalonia.Controls.DataGrid"/>
+        <PackageReference Include="ReactiveUI.Avalonia.Reactive"/>
+        <PackageReference Include="Avalonia.Themes.Fluent"/>
+        <PackageReference Include="Avalonia.Fonts.Inter"/>
+        <PackageReference Include="Xaml.Behaviors.Interactions"/>
+
+        <!-- FTP Client -->
+        <PackageReference Include="FluentFTP"/>
+
+        <!-- Entity Framework Core -->
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>
+
+        <!-- Dependency Injection -->
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection"/>
+        <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
+
+        <!-- Reactive Extensions -->
+        <PackageReference Include="ReactiveUI.Reactive"/>
+        <PackageReference Include="System.Reactive"/>
+        <PackageReference Include="Splat"/>
+
+        <!-- Networking -->
+        <PackageReference Include="managedwifi"/>
+
+        <!-- Code Analysis -->
+        <PackageReference Include="SonarAnalyzer.CSharp">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <EmbeddedResource Update="Assets\Resources.resx">
+            <Generator>ResXFileCodeGenerator</Generator>
+            <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+        </EmbeddedResource>
+        <!-- Satellite resx: compiled into ru-RU\AzioWhisperFTP.resources.dll, no designer class needed -->
+        <EmbeddedResource Update="Assets\Resources.ru-RU.resx">
+            <DependentUpon>Resources.resx</DependentUpon>
+        </EmbeddedResource>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Update="Assets\Resources.Designer.cs">
+            <DesignTime>True</DesignTime>
+            <AutoGen>True</AutoGen>
+            <DependentUpon>Resources.resx</DependentUpon>
+        </Compile>
+    </ItemGroup>
+
+    <PropertyGroup>
+        <!-- NU1701: managedwifi ships only a net20 assembly; it loads fine through the .NET Framework compatibility shim. -->
+        <NoWarn>$(NoWarn);NU1701</NoWarn>
+    </PropertyGroup>
+</Project>
