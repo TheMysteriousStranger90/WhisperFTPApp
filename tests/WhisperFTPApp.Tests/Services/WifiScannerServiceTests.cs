@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 using NativeWifi;
+using WhisperFTPApp.Enums;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
 
@@ -35,6 +36,21 @@ public sealed class WifiScannerServiceTests
         Assert.Equal(0, factoryCalls);
     }
 
+    [Fact]
+    public async Task ScanNetworksAsync_WhenWindowsDeniesAccess_ReportsThatLocationAccessIsOff()
+    {
+        // Arrange: Windows 11 24H2+ with location access off refuses the WLAN API with ERROR_ACCESS_DENIED
+        using var service = new WifiScannerService(static WlanClient () => throw new Win32Exception(5),
+            TimeProvider.System);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<WifiUnavailableException>(
+            () => service.ScanNetworksAsync(new ScanOptions(TryAnonymousLogin: false), CancellationToken));
+
+        // Assert: this used to read "no Wi-Fi on this computer" although the adapter works
+        Assert.Equal(WifiUnavailableReason.LocationAccessDenied, exception.Reason);
+    }
+
     [Theory]
     [MemberData(nameof(WlanUnavailableErrors))]
     public async Task ScanNetworksAsync_WhenWlanIsUnavailable_ThrowsWifiUnavailableException(Exception wlanError)
@@ -48,6 +64,7 @@ public sealed class WifiScannerServiceTests
 
         // Assert
         Assert.Same(wlanError, exception.InnerException);
+        Assert.Equal(WifiUnavailableReason.NoWifi, exception.Reason);
     }
 
 }

@@ -5,6 +5,7 @@ using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using NativeWifi;
 using WhisperFTPApp.Assets;
+using WhisperFTPApp.Enums;
 using WhisperFTPApp.Models;
 using WhisperFTPApp.Services;
 using WhisperFTPApp.ViewModels;
@@ -18,7 +19,8 @@ public sealed class ScanWindowViewModelTests
     {
         // Arrange: the real scanner on a machine whose WLAN AutoConfig service is stopped
         using var scanner = new WifiScannerService(static WlanClient () => throw new Win32Exception(1062), TimeProvider.System);
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System);
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+            new FakeShellLauncher());
 
         // Act
         await viewModel.StartScanCommand.Execute();
@@ -59,7 +61,7 @@ public sealed class ScanWindowViewModelTests
         using var uiScheduler = new EventLoopScheduler();
         var uiThreadId = await RunOnAsync(uiScheduler, () => Environment.CurrentManagedThreadId);
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, uiScheduler);
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, new FakeShellLauncher(), uiScheduler);
         var changedOnThread = new TaskCompletionSource<int>();
         viewModel.Networks.CollectionChanged += (_, _) => changedOnThread.TrySetResult(Environment.CurrentManagedThreadId);
 
@@ -83,7 +85,7 @@ public sealed class ScanWindowViewModelTests
         // Arrange: synchronous handlers. The background-thread test above covers threading; an event loop here
         // made the assertions race the handlers when the whole suite ran in parallel.
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, new FakeShellLauncher(),
             ImmediateScheduler.Instance);
         var network = FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55");
 
@@ -107,7 +109,7 @@ public sealed class ScanWindowViewModelTests
         // Arrange
         using var uiScheduler = new EventLoopScheduler();
         var scanner = new FakeWifiScanner();
-        var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, uiScheduler);
+        var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, new FakeShellLauncher(), uiScheduler);
 
         // Act
         viewModel.Dispose();
@@ -133,7 +135,8 @@ public sealed class ScanWindowViewModelTests
     {
         // Arrange
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System)
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+            new FakeShellLauncher())
         {
             TryAnonymousLogin = tryAnonymousLogin,
         };
@@ -149,8 +152,8 @@ public sealed class ScanWindowViewModelTests
     public void TryAnonymousLogin_IsOffByDefault()
     {
         // Act
-        using var viewModel = new ScanWindowViewModel(new FakeWifiScanner(), new LocalizationService(),
-            TimeProvider.System);
+        using var viewModel = new ScanWindowViewModel(new FakeWifiScanner(), new LocalizationService(), TimeProvider.System,
+            new FakeShellLauncher());
 
         // Assert
         Assert.False(viewModel.TryAnonymousLogin);
@@ -161,7 +164,7 @@ public sealed class ScanWindowViewModelTests
     {
         // Arrange
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, new FakeShellLauncher(),
             ImmediateScheduler.Instance);
 
         // Act: a /23 has 509 other hosts
@@ -178,7 +181,7 @@ public sealed class ScanWindowViewModelTests
     {
         // Arrange
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, new FakeShellLauncher(),
             ImmediateScheduler.Instance);
         var network = FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55");
 
@@ -196,7 +199,7 @@ public sealed class ScanWindowViewModelTests
     {
         // Arrange
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, new FakeShellLauncher(),
             ImmediateScheduler.Instance);
         scanner.RaiseFtpScanProgress(FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55"), 253, 253);
 
@@ -207,5 +210,46 @@ public sealed class ScanWindowViewModelTests
         Assert.Equal(0, viewModel.ScannedHostsCount);
         Assert.Equal(0, viewModel.TotalHostsCount);
         Assert.Equal(0, viewModel.ScanProgress);
+    }
+
+    [Fact]
+    public async Task StartScanCommand_WhenWindowsDeniesWifiAccess_ExplainsLocationAccessAndOffersSettings()
+    {
+        // Arrange
+        var scanner = new FakeWifiScanner
+        {
+            ScanError = new WifiUnavailableException("denied", new Win32Exception(5),
+                WifiUnavailableReason.LocationAccessDenied),
+        };
+        var shell = new FakeShellLauncher();
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, shell,
+            ImmediateScheduler.Instance);
+
+        // Act
+        await viewModel.StartScanCommand.Execute();
+        await viewModel.OpenLocationSettingsCommand.Execute();
+
+        // Assert: not "no Wi-Fi", and one click takes the user to the setting
+        Assert.True(viewModel.IsLocationAccessDenied);
+        Assert.Equal(Resources.ResourceManager.GetString("WifiLocationAccessDenied", CultureInfo.InvariantCulture),
+            viewModel.StatusMessage);
+        Assert.Equal(["ms-settings:privacy-location"], shell.Opened);
+    }
+
+    [Fact]
+    public async Task StartScanCommand_WithoutAWifiAdapter_DoesNotOfferLocationSettings()
+    {
+        // Arrange
+        var scanner = new FakeWifiScanner { ScanError = new WifiUnavailableException() };
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+            new FakeShellLauncher(), ImmediateScheduler.Instance);
+
+        // Act
+        await viewModel.StartScanCommand.Execute();
+
+        // Assert
+        Assert.False(viewModel.IsLocationAccessDenied);
+        Assert.Equal(Resources.ResourceManager.GetString("WifiUnavailable", CultureInfo.InvariantCulture),
+            viewModel.StatusMessage);
     }
 }

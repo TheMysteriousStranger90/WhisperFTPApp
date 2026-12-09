@@ -34,10 +34,15 @@ internal sealed class FakeWifiScanner : IWifiScannerService
     /// <summary>The options of the last scan started.</summary>
     public ScanOptions? LastOptions { get; private set; }
 
+    /// <summary>When set, the next scans fail with it (e.g. Windows denying Wi-Fi access).</summary>
+    public Exception? ScanError { get; set; }
+
     public Task<List<WifiNetwork>> ScanNetworksAsync(ScanOptions options, CancellationToken token)
     {
         LastOptions = options;
-        return Task.FromResult(new List<WifiNetwork>());
+        return ScanError is null
+            ? Task.FromResult(new List<WifiNetwork>())
+            : Task.FromException<List<WifiNetwork>>(ScanError);
     }
 
     public void StopScan()

@@ -162,6 +162,11 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
                 }
             }
         }
+        catch (Win32Exception ex) when (IsAccessDenied(ex))
+        {
+            // Location access was turned off during the scan: every adapter will refuse the same way.
+            throw LocationAccessDenied(ex);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // One failing adapter (unplugged, driver error) must not end the scan of the others.
@@ -376,11 +381,27 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
             _client = _clientFactory();
             return _client;
         }
+        catch (Win32Exception ex) when (IsAccessDenied(ex))
+        {
+            throw LocationAccessDenied(ex);
+        }
         catch (Exception ex) when (ex is Win32Exception or DllNotFoundException or EntryPointNotFoundException)
         {
             StaticFileLogger.LogWarning($"Wi-Fi is not available: {ex.Message}");
             throw new WifiUnavailableException("Wi-Fi is not available on this computer.", ex);
         }
+    }
+
+    private const int ErrorAccessDenied = 5;
+
+    private static bool IsAccessDenied(Win32Exception exception) => exception.NativeErrorCode == ErrorAccessDenied;
+
+    private static WifiUnavailableException LocationAccessDenied(Win32Exception exception)
+    {
+        StaticFileLogger.LogWarning(
+            $"Windows denied access to Wi-Fi networks ({exception.Message}); location access is probably off");
+        return new WifiUnavailableException("Windows denied access to Wi-Fi networks.", exception,
+            WifiUnavailableReason.LocationAccessDenied);
     }
 
     public void StopScan()

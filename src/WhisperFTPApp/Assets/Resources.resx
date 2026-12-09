@@ -591,4 +591,10 @@ Anonymous login: {3}
     <data name="TryAnonymousLoginHint" xml:space="preserve">
     <value>Logs in as "anonymous" to every FTP server found. Use it only on networks you are allowed to test.</value>
 </data>
+    <data name="WifiLocationAccessDenied" xml:space="preserve">
+    <value>Windows does not let apps see Wi-Fi networks while location access is off. Turn on "Location services" and "Let desktop apps access your location" in Settings &gt; Privacy &amp; security &gt; Location, then start the scan again.</value>
+</data>
+    <data name="OpenLocationSettings" xml:space="preserve">
+    <value>Open location settings</value>
+</data>
 </root>

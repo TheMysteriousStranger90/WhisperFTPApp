@@ -585,4 +585,10 @@ IP: {1}
     <data name="TryAnonymousLoginHint" xml:space="preserve">
     <value>Выполняет вход под именем «anonymous» на каждый найденный FTP-сервер. Включайте только в сетях, которые вам разрешено проверять.</value>
 </data>
+    <data name="WifiLocationAccessDenied" xml:space="preserve">
+    <value>Windows не даёт приложениям видеть сети Wi-Fi, пока выключен доступ к расположению. Включите «Службы определения местоположения» и «Разрешить классическим приложениям доступ к расположению» в Параметры &gt; Конфиденциальность и защита &gt; Расположение, затем запустите сканирование снова.</value>
+</data>
+    <data name="OpenLocationSettings" xml:space="preserve">
+    <value>Открыть настройки расположения</value>
+</data>
 </root>

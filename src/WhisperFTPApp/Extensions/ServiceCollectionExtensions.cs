@@ -49,6 +49,7 @@ internal static class ServiceCollectionExtensions
         collection.AddSingleton<IBackgroundService, BackgroundService>();
         collection.AddSingleton<IWifiScannerService, WifiScannerService>();
         collection.AddSingleton<IStatusService, StatusService>();
+        collection.AddSingleton<IShellLauncher, ShellLauncher>();
         collection.AddSingleton<ILocalizer, LocalizationService>();
     }
 

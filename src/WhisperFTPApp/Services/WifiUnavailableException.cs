@@ -1,8 +1,11 @@
-﻿namespace WhisperFTPApp.Services;
+﻿using WhisperFTPApp.Enums;
+
+namespace WhisperFTPApp.Services;
 
 /// <summary>
 /// Thrown when the Windows WLAN API cannot be used: no wireless adapter, the WLAN AutoConfig
-/// service is stopped, or wlanapi.dll is missing (for example on Windows Server without the feature).
+/// service is stopped, wlanapi.dll is missing (for example on Windows Server without the feature),
+/// or Windows denies access because location access is off (see <see cref="Reason"/>).
 /// </summary>
 public sealed class WifiUnavailableException : Exception
 {
@@ -20,4 +23,12 @@ public sealed class WifiUnavailableException : Exception
         : base(message, innerException)
     {
     }
+
+    public WifiUnavailableException(string message, Exception innerException, WifiUnavailableReason reason)
+        : base(message, innerException)
+    {
+        Reason = reason;
+    }
+
+    public WifiUnavailableReason Reason { get; }
 }

@@ -140,6 +140,11 @@
                              TextWrapping="Wrap"
                              VerticalAlignment="Center"
                              FontFamily="Consolas, Courier New, monospace"/>
+                    <Button Command="{Binding OpenLocationSettingsCommand}"
+                            Content="{DynamicResource OpenLocationSettings}"
+                            IsVisible="{Binding IsLocationAccessDenied}"
+                            Classes="primary"
+                            VerticalAlignment="Center"/>
                 </StackPanel>
             </Border>
 

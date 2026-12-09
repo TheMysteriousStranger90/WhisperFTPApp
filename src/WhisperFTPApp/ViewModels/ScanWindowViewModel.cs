@@ -38,20 +38,24 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     private string _scanMode;
     private bool _tryAnonymousLogin;
     private readonly TimeProvider _timeProvider;
+    private readonly IShellLauncher _shell;
+    private bool _isLocationAccessDenied;
 
     // Scanner events subscriptions; disposing them also drops callbacks still queued for the UI thread.
     private readonly CompositeDisposable _subscriptions = new();
     private readonly ILocalizer _localizer;
 
-    public ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, TimeProvider timeProvider)
-        : this(wifiScanner, localizer, timeProvider, RxSchedulers.MainThreadScheduler)
+    public ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, TimeProvider timeProvider,
+        IShellLauncher shell)
+        : this(wifiScanner, localizer, timeProvider, shell, RxSchedulers.MainThreadScheduler)
     {
     }
 
     /// <param name="uiScheduler">Where scanner events are handled; the scanner raises them on background threads.</param>
     internal ScanWindowViewModel(IWifiScannerService wifiScanner, ILocalizer localizer, TimeProvider timeProvider,
-        IScheduler uiScheduler)
+        IShellLauncher shell, IScheduler uiScheduler)
     {
+        _shell = shell;
         _localizer = localizer;
         _timeProvider = timeProvider;
         _statusMessage = localizer.GetString("ScanReady");
@@ -97,6 +101,7 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         ExportResultsCommand = ReactiveCommand.CreateFromTask(ExportResultsAsync);
         ClearResultsCommand = ReactiveCommand.Create(ClearResults);
         RefreshNetworkListCommand = ReactiveCommand.Create(RefreshNetworkList);
+        OpenLocationSettingsCommand = ReactiveCommand.Create(() => _shell.Open(LocationSettingsUri));
 
         _subscriptions.ReportErrorsTo(
             _localizer,
@@ -106,7 +111,8 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
             (ConnectToFtpServerCommand, nameof(ConnectToFtpServerCommand)),
             (ExportResultsCommand, nameof(ExportResultsCommand)),
             (ClearResultsCommand, nameof(ClearResultsCommand)),
-            (RefreshNetworkListCommand, nameof(RefreshNetworkListCommand)));
+            (RefreshNetworkListCommand, nameof(RefreshNetworkListCommand)),
+            (OpenLocationSettingsCommand, nameof(OpenLocationSettingsCommand)));
     }
 
     public ReactiveCommand<Unit, Unit> StartScanCommand { get; }
@@ -115,6 +121,18 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     public ReactiveCommand<Unit, Unit> ExportResultsCommand { get; }
     public ReactiveCommand<Unit, Unit> ClearResultsCommand { get; }
     public ReactiveCommand<Unit, Unit> RefreshNetworkListCommand { get; }
+
+    /// <summary>Opens Settings → Privacy &amp; security → Location, where Wi-Fi scanning can be allowed.</summary>
+    public ReactiveCommand<Unit, Unit> OpenLocationSettingsCommand { get; }
+
+    internal const string LocationSettingsUri = "ms-settings:privacy-location";
+
+    /// <summary>The last scan failed because Windows denies Wi-Fi access while location access is off.</summary>
+    public bool IsLocationAccessDenied
+    {
+        get => _isLocationAccessDenied;
+        private set => this.RaiseAndSetIfChanged(ref _isLocationAccessDenied, value);
+    }
 
     public bool IsScanning
     {
@@ -199,6 +217,7 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         try
         {
             IsScanning = true;
+            IsLocationAccessDenied = false;
             StatusMessage = _localizer.GetString("ScanStarting");
 
             ClearCollections();
@@ -217,6 +236,13 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         catch (OperationCanceledException)
         {
             StatusMessage = _localizer.GetString("ScanCancelled");
+        }
+        catch (WifiUnavailableException ex) when (ex.Reason == WifiUnavailableReason.LocationAccessDenied)
+        {
+            // Not "no Wi-Fi": the adapter works, Windows only needs location access to be allowed.
+            IsLocationAccessDenied = true;
+            StatusMessage = _localizer.GetString("WifiLocationAccessDenied");
+            StaticFileLogger.LogWarning("WiFi scan denied: location access is off");
         }
         catch (WifiUnavailableException ex)
         {
@@ -439,6 +465,7 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
             ExportResultsCommand.Dispose();
             ClearResultsCommand.Dispose();
             RefreshNetworkListCommand.Dispose();
+            OpenLocationSettingsCommand.Dispose();
         }
 
         _disposed = true;
