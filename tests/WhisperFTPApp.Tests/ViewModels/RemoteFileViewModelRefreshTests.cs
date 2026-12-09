@@ -1,0 +1,80 @@
+﻿using WhisperFTPApp.Configurations;
+using WhisperFTPApp.ViewModels;
+
+namespace WhisperFTPApp.Tests.ViewModels;
+
+/// <summary>Overlapping refreshes of the remote list, with listings answered in an order chosen by the test.</summary>
+public sealed class RemoteFileViewModelRefreshTests : IDisposable
+{
+    private readonly FakeListingFtpService _ftpService = new();
+    private readonly RemoteFileViewModel _viewModel;
+
+    public RemoteFileViewModelRefreshTests()
+    {
+        _viewModel = new RemoteFileViewModel(_ftpService, () => new FtpConfiguration
+        {
+            FtpAddress = "127.0.0.1",
+            Username = "user",
+            Password = "secret",
+        });
+    }
+
+    private static TimeSpan Timeout => TimeSpan.FromSeconds(5);
+
+    public void Dispose() => _viewModel.Dispose();
+
+    [Fact]
+    public async Task RefreshDirectoryAsync_WhenAnOlderListingAnswersLast_ShowsOnlyTheNewerFolder()
+    {
+        // Arrange: start listing /old, then navigate to /new before /old answers
+        _viewModel.CurrentDirectory = "/old";
+        var older = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+        _viewModel.CurrentDirectory = "/new";
+        var newer = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        _ftpService.CompleteListing("/new", "new.txt");
+        await newer.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+        _ftpService.CompleteListing("/old", "old-1.txt", "old-2.txt");
+        await older.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        // Assert: both used to Clear() and Add() into the same list
+        Assert.Equal(["new.txt"], _viewModel.FtpItems.Select(i => i.Name));
+        Assert.False(_viewModel.IsTransferring);
+    }
+
+    [Fact]
+    public async Task RefreshDirectoryAsync_TwiceForTheSameFolder_DoesNotDuplicateItems()
+    {
+        // Arrange
+        _viewModel.CurrentDirectory = "/pub";
+        var first = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+        var second = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        _ftpService.CompleteListing("/pub", "a.txt", "b.txt");
+        await Task.WhenAll(first, second).WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(["a.txt", "b.txt"], _viewModel.FtpItems.Select(i => i.Name));
+    }
+
+    [Fact]
+    public async Task RefreshDirectoryAsync_WhileAnOlderRefreshIsPending_StaysBusyUntilTheNewestFinishes()
+    {
+        // Arrange
+        _viewModel.CurrentDirectory = "/old";
+        var older = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+        _viewModel.CurrentDirectory = "/new";
+        var newer = _viewModel.RefreshDirectoryAsync(TestContext.Current.CancellationToken);
+
+        // Act: the superseded refresh ends first
+        await older.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        // Assert: it must not clear the busy flag of the refresh still running
+        Assert.True(_viewModel.IsTransferring);
+        _ftpService.CompleteListing("/new", "new.txt");
+        await newer.WaitAsync(Timeout, TestContext.Current.CancellationToken);
+        Assert.False(_viewModel.IsTransferring);
+    }
+}

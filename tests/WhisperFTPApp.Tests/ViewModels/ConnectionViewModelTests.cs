@@ -123,6 +123,59 @@ public sealed class ConnectionViewModelTests : IAsyncLifetime
             statusMessages);
     }
 
+    [Fact]
+    public async Task SelectedRecentConnection_WhileConnecting_IsIgnoredInsteadOfRacingTheConnect()
+    {
+        // Arrange: a server that accepts the socket and never greets keeps ConnectCommand running
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        using var viewModel = CreateViewModel(port);
+        viewModel.EnableSsl = false;
+        var connecting = viewModel.ConnectCommand.Execute().Subscribe(_ => { }, _ => { });
+        using var accepted = await listener.AcceptTcpClientAsync(CancellationToken);
+
+        // Act: picking a saved connection while the manual connect is still running
+        viewModel.SelectedRecentConnection = new FtpConnectionEntity
+        {
+            Name = "Other",
+            Address = "ftp://other.example",
+            Username = "other",
+            Password = "secret",
+        };
+
+        // Assert: the switch did not start, so the fields of the running connect stay as they were
+        Assert.Equal("127.0.0.1", viewModel.FtpAddress);
+        Assert.False(await viewModel.SwitchConnectionCommand.CanExecute.FirstAsync());
+        connecting.Dispose(); // cancels the hanging connect
+    }
+
+    [Fact]
+    public async Task ConnectCommand_WhileSwitchingConnections_CannotExecute()
+    {
+        // Arrange: the switch connects to a server that never greets, so it stays in progress
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        using var viewModel = CreateViewModel(port);
+        viewModel.EnableSsl = false;
+
+        // Act
+        viewModel.SelectedRecentConnection = new FtpConnectionEntity
+        {
+            Name = "Silent",
+            Address = "127.0.0.1",
+            Username = "user",
+            Password = "secret",
+        };
+        using var accepted = await listener.AcceptTcpClientAsync(CancellationToken);
+
+        // Assert
+        Assert.False(await viewModel.ConnectCommand.CanExecute.FirstAsync());
+        Assert.True(await viewModel.SwitchConnectionCommand.IsExecuting.FirstAsync());
+        await _ftpService.DisposeAsync(); // closes the hanging connection so the switch can finish
+    }
+
     [Theory]
     [InlineData("SavedPasswordUnavailable")]
     [InlineData("CertificateNotTrusted")]

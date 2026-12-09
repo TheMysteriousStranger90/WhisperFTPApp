@@ -240,22 +240,19 @@
                         <!-- Actions Panel -->
                         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">
                             <TextBlock Text="{DynamicResource Remote}" VerticalAlignment="Center" FontWeight="SemiBold" />
-                            <Button Command="{Binding UploadCommand}"
-                                    IsEnabled="{Binding Connection.IsConnected}">
+                            <Button Command="{Binding UploadCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <PathIcon Data="{StaticResource UploadIcon}" Width="18" Height="18" />
                                     <TextBlock Text="{DynamicResource Upload}" />
                                 </StackPanel>
                             </Button>
-                            <Button Command="{Binding DownloadCommand}"
-                                    IsEnabled="{Binding Connection.IsConnected}">
+                            <Button Command="{Binding DownloadCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <PathIcon Data="{StaticResource DownloadIcon}" Width="18" Height="18" />
                                     <TextBlock Text="{DynamicResource Download}" />
                                 </StackPanel>
                             </Button>
-                            <Button Command="{Binding DeleteCommand}" Classes="danger"
-                                    IsEnabled="{Binding Connection.IsConnected}">
+                            <Button Command="{Binding DeleteCommand}" Classes="danger">
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <PathIcon Data="{StaticResource DeleteIcon}" Width="18" Height="18" />
                                     <TextBlock Text="{DynamicResource Delete}" />

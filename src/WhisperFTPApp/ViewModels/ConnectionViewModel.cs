@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using ReactiveUI;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Constants;
@@ -49,13 +50,28 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         _settingsService = settingsService;
         _certificateTrustStore = certificateTrustStore;
 
+        // Connect, Disconnect and switching to a recent connection all drive the one FTP session:
+        // none of them may start while another one runs.
+        var switching = new BehaviorSubject<bool>(false);
+        _subscriptions.Add(switching);
+
         ConnectCommand = ReactiveCommand.CreateFromTask(
             ConnectAsync,
-            this.WhenAnyValue(x => x.IsConnected, connected => !connected));
+            this.WhenAnyValue(x => x.IsConnected).CombineLatest(switching, (connected, busy) => !connected && !busy));
 
         DisconnectCommand = ReactiveCommand.CreateFromTask(
             DisconnectAsync,
-            this.WhenAnyValue(x => x.IsConnected));
+            this.WhenAnyValue(x => x.IsConnected).CombineLatest(switching, (connected, busy) => connected && !busy));
+
+        SwitchConnectionCommand = ReactiveCommand.CreateFromTask<FtpConnectionEntity>(
+            SwitchConnectionAsync,
+            ConnectCommand.IsExecuting.CombineLatest(DisconnectCommand.IsExecuting, (c, d) => !c && !d));
+        _subscriptions.Add(SwitchConnectionCommand.IsExecuting.Subscribe(switching));
+
+        // Picking an entry in the recent-connections list switches through the command, not fire-and-forget.
+        _subscriptions.Add(this.WhenAnyValue(x => x.SelectedRecentConnection)
+            .WhereNotNull()
+            .InvokeCommand(SwitchConnectionCommand));
 
         CleanCommand = ReactiveCommand.Create(CleanFields);
         SaveConnectionCommand = ReactiveCommand.CreateFromTask(SaveSuccessfulConnectionAsync);
@@ -66,6 +82,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
             message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
             (ConnectCommand, nameof(ConnectCommand)),
             (DisconnectCommand, nameof(DisconnectCommand)),
+            (SwitchConnectionCommand, nameof(SwitchConnectionCommand)),
             (CleanCommand, nameof(CleanCommand)),
             (SaveConnectionCommand, nameof(SaveConnectionCommand)),
             (DeleteConnectionCommand, nameof(DeleteConnectionCommand)),
@@ -158,10 +175,6 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         set
         {
             this.RaiseAndSetIfChanged(ref _selectedRecentConnection, value);
-            if (value != null)
-            {
-                _ = SwitchConnectionAsync(value);
-            }
         }
     }
 
@@ -169,6 +182,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
 
     public ReactiveCommand<Unit, bool> ConnectCommand { get; }
     public ReactiveCommand<Unit, Unit> DisconnectCommand { get; }
+    public ReactiveCommand<FtpConnectionEntity, Unit> SwitchConnectionCommand { get; }
     public ReactiveCommand<Unit, Unit> CleanCommand { get; }
     public ReactiveCommand<Unit, Unit> SaveConnectionCommand { get; }
     public ReactiveCommand<FtpConnectionEntity, Unit> DeleteConnectionCommand { get; }
@@ -420,6 +434,7 @@ public sealed class ConnectionViewModel : ReactiveObject, IDisposable
         _subscriptions.Dispose();
         ConnectCommand.Dispose();
         DisconnectCommand.Dispose();
+        SwitchConnectionCommand.Dispose();
         CleanCommand.Dispose();
         SaveConnectionCommand.Dispose();
         DeleteConnectionCommand.Dispose();

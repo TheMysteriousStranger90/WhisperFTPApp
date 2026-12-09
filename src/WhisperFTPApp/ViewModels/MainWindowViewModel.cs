@@ -1,6 +1,7 @@
 ﻿using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using Avalonia.Controls;
 using ReactiveUI;
 using WhisperFTPApp.Extensions;
@@ -60,9 +61,20 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
 
         _connectionViewModel.ConnectionLost += (_, _) => { _remoteFileViewModel.ClearItems(); };
 
-        UploadCommand = ReactiveCommand.CreateFromTask(UploadSelectedAsync);
-        DownloadCommand = ReactiveCommand.CreateFromTask(DownloadSelectedAsync);
-        DeleteCommand = ReactiveCommand.CreateFromTask(DeleteSelectedAsync);
+        // Upload, download and delete share the FTP session and the progress bar: only one may run at a time,
+        // for its whole duration (including the listing refresh afterwards), and only while connected.
+        var transferRunning = new BehaviorSubject<bool>(false);
+        _subscriptions.Add(transferRunning);
+        var canTransfer = this.WhenAnyValue(x => x.Connection.IsConnected)
+            .CombineLatest(transferRunning, (connected, running) => connected && !running);
+
+        UploadCommand = ReactiveCommand.CreateFromTask(UploadSelectedAsync, canTransfer);
+        DownloadCommand = ReactiveCommand.CreateFromTask(DownloadSelectedAsync, canTransfer);
+        DeleteCommand = ReactiveCommand.CreateFromTask(DeleteSelectedAsync, canTransfer);
+
+        _subscriptions.Add(UploadCommand.IsExecuting
+            .CombineLatest(DownloadCommand.IsExecuting, DeleteCommand.IsExecuting, (u, d, r) => u || d || r)
+            .Subscribe(transferRunning));
 
         var localizationService = LocalizationService.Instance;
 

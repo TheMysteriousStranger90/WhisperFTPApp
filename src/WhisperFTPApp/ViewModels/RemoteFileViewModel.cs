@@ -18,6 +18,9 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     private readonly Func<FtpConfiguration> _configurationFactory;
     private readonly CompositeDisposable _subscriptions = new();
 
+    // The listing in progress; a newer refresh cancels it so two listings never fill the list together.
+    private CancellationTokenSource? _refreshCancellation;
+
     private readonly ObservableCollection<FileSystemItem> _ftpItems = new();
     private string _currentDirectory = "/";
     private FileSystemItem? _selectedFtpItem;
@@ -100,42 +103,43 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
 
     public async Task RefreshDirectoryAsync(CancellationToken cancellationToken = default)
     {
+        var path = CurrentDirectory;
+        var previous = _refreshCancellation;
+        var refresh = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _refreshCancellation = refresh;
+
+        if (previous is not null)
+        {
+            await previous.CancelAsync();
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(refresh.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+
         try
         {
             IsTransferring = true;
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs("Refreshing directory..."));
             TransferProgress = 0;
+            StatusChanged?.Invoke(this, new StatusChangedEventArgs("Refreshing directory..."));
 
             var configuration = _configurationFactory();
+            var items = (await _ftpService.ListDirectoryAsync(configuration, path, timeout.Token)).ToList();
 
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(30));
-
-            var items = await _ftpService.ListDirectoryAsync(
-                configuration,
-                CurrentDirectory,
-                cts.Token).ConfigureAwait(true);
+            // A newer refresh may have started while this listing was on the wire: its result must not win.
+            refresh.Token.ThrowIfCancellationRequested();
 
             _ftpItems.Clear();
-
-            var itemsList = items.ToList();
-            int batchSize = 50;
-
-            for (int i = 0; i < itemsList.Count; i += batchSize)
+            foreach (var item in items)
             {
-                var batch = itemsList.Skip(i).Take(batchSize);
-                foreach (var item in batch)
-                {
-                    _ftpItems.Add(item);
-                }
-
-                TransferProgress = (double)(i + batchSize) / itemsList.Count * 100;
-
-                await Task.Delay(10, CancellationToken.None).ConfigureAwait(true);
+                _ftpItems.Add(item);
             }
 
-            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Directory refreshed ({itemsList.Count} items)"));
+            StatusChanged?.Invoke(this, new StatusChangedEventArgs($"Directory refreshed ({items.Count} items)"));
             UpdateRemoteStats();
+        }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested)
+        {
+            // Superseded by a newer refresh, or cancelled by the caller: keep what is shown.
         }
         catch (OperationCanceledException)
         {
@@ -151,8 +155,15 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         }
         finally
         {
-            IsTransferring = false;
-            TransferProgress = 0;
+            // Only the latest refresh clears the busy flag; an older one finishing late must not.
+            if (ReferenceEquals(_refreshCancellation, refresh))
+            {
+                _refreshCancellation = null;
+                IsTransferring = false;
+                TransferProgress = 0;
+            }
+
+            refresh.Dispose();
         }
     }
 
@@ -228,6 +239,9 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
 
     public void Dispose()
     {
+        _refreshCancellation?.Cancel();
+        _refreshCancellation?.Dispose();
+        _refreshCancellation = null;
         _subscriptions.Dispose();
         NavigateToPathCommand.Dispose();
         NavigateUpCommand.Dispose();

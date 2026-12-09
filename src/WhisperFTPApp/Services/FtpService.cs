@@ -54,6 +54,9 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
 
             for (int attempt = 1; attempt <= MaxRetries; attempt++)
             {
+                // Disposed while connecting (e.g. the app is closing): no further attempts.
+                ObjectDisposedException.ThrowIf(_disposed, this);
+
                 var validator = new CertificateValidator(host, configuration.Port, trustedThumbprints, timeProvider);
                 try
                 {
@@ -92,6 +95,11 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
                     // not as "could not connect".
                     StaticFileLogger.LogInformation("Connection cancelled by user");
                     throw new OperationCanceledException("Connection cancelled by user", ex, cancellationToken);
+                }
+                catch (Exception ex) when (_disposed)
+                {
+                    // The connection was closed underneath this attempt by DisposeAsync; do not wait and retry.
+                    throw new ObjectDisposedException(nameof(FtpService), ex);
                 }
                 catch (Exception ex) when (validator.RejectedCertificate is { } rejected)
                 {
@@ -1031,6 +1039,9 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
 
         try
         {
+            // Dispose would send QUIT and wait for the reply (up to ReadTimeout, 15 s by default). The clients
+            // dropped here are broken, abandoned or being shut down; a polite QUIT is sent by DisconnectAsync.
+            client.Config.DisconnectWithQuit = false;
             await client.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -1047,7 +1058,11 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
         _activeConfiguration = null;
         var client = _client;
         _client = null;
-        client?.Dispose();
+        if (client is not null)
+        {
+            client.Config.DisconnectWithQuit = false;
+            client.Dispose();
+        }
     }
 
     // Does not wait for a running operation: on shutdown the connection is closed underneath it.
