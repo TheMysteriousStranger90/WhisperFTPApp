@@ -86,7 +86,11 @@
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="4">
                                 <TextBlock Text="{DynamicResource HostsScanned}" FontSize="11" Opacity="0.7"/>
-                                <TextBlock Text="{Binding ScannedHostsCount}" FontSize="20" FontWeight="Bold"/>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="{Binding ScannedHostsCount}" FontSize="20" FontWeight="Bold"/>
+                                    <TextBlock Text="/" FontSize="20" Opacity="0.7"/>
+                                    <TextBlock Text="{Binding TotalHostsCount}" FontSize="20" Opacity="0.7"/>
+                                </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="2" Spacing="4">
                                 <TextBlock Text="{DynamicResource FtpServersLabel}" FontSize="11" Opacity="0.7"/>

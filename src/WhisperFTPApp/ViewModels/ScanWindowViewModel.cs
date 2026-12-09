@@ -31,6 +31,7 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
     private FtpServerInfo? _selectedFtpServer;
     private int _foundNetworksCount;
     private int _scannedHostsCount;
+    private int _totalHostsCount;
     private int _foundFtpServersCount;
     private string _scanMode;
     private bool _tryAnonymousLogin;
@@ -70,6 +71,11 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
                 h => wifiScanner.FtpServerFound += h, h => wifiScanner.FtpServerFound -= h)
             .ObserveOn(uiScheduler)
             .Subscribe(e => OnFtpServerFound(e.EventArgs)));
+        _subscriptions.Add(Observable
+            .FromEventPattern<FtpScanProgressEventArgs>(
+                h => wifiScanner.FtpScanProgress += h, h => wifiScanner.FtpScanProgress -= h)
+            .ObserveOn(uiScheduler)
+            .Subscribe(e => OnFtpScanProgress(e.EventArgs)));
 
         StartScanCommand = ReactiveCommand.CreateFromTask(
             StartScanAsync,
@@ -167,6 +173,13 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         set => this.RaiseAndSetIfChanged(ref _scannedHostsCount, value);
     }
 
+    /// <summary>Hosts in the subnet the FTP scan probes; 0 until it starts.</summary>
+    public int TotalHostsCount
+    {
+        get => _totalHostsCount;
+        set => this.RaiseAndSetIfChanged(ref _totalHostsCount, value);
+    }
+
     public int FoundFtpServersCount
     {
         get => _foundFtpServersCount;
@@ -227,6 +240,8 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
         FtpServers.Clear();
         FoundNetworksCount = 0;
         ScannedHostsCount = 0;
+        TotalHostsCount = 0;
+        ScanProgress = 0;
         FoundFtpServersCount = 0;
     }
 
@@ -369,6 +384,14 @@ internal sealed class ScanWindowViewModel : ReactiveObject, IDisposable
             var index = ConnectedNetworks.IndexOf(existing);
             ConnectedNetworks[index] = e.Network;
         }
+    }
+
+    // The old code counted found servers here and divided by a fixed 254, whatever the subnet size.
+    private void OnFtpScanProgress(FtpScanProgressEventArgs e)
+    {
+        ScannedHostsCount = e.ScannedHosts;
+        TotalHostsCount = e.TotalHosts;
+        ScanProgress = e.TotalHosts > 0 ? 100.0 * e.ScannedHosts / e.TotalHosts : 0;
     }
 
     private void OnFtpServerFound(FtpServerFoundEventArgs e)

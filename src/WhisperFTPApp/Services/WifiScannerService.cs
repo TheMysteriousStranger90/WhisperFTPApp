@@ -44,6 +44,7 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
     public event EventHandler<NetworkFoundEventArgs>? NetworkFound;
     public event EventHandler<NetworkConnectedEventArgs>? NetworkConnected;
     public event EventHandler<FtpServerFoundEventArgs>? FtpServerFound;
+    public event EventHandler<FtpScanProgressEventArgs>? FtpScanProgress;
 
     // The WLAN API is not touched here: on PCs without Wi-Fi `new WlanClient()` throws, and this service is
     // created at startup together with the main window. The client is created on first use instead.
@@ -227,6 +228,11 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
             var hosts = SubnetHosts.Enumerate(unicast.Address, unicast.IPv4Mask);
             StaticFileLogger.LogInformation($"FTP scan of {network.SSID}: {hosts.Count} hosts");
 
+            // Reported every FtpScanConcurrency hosts (one batch of parallel probes), not on every host: a /22 has
+            // over a thousand, and each report is a UI update.
+            var scanned = 0;
+            FtpScanProgress?.Invoke(this, new FtpScanProgressEventArgs(network, 0, hosts.Count));
+
             var found = new ConcurrentBag<FtpServerInfo>();
             var parallel = new ParallelOptions
             {
@@ -236,8 +242,21 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
             await Parallel.ForEachAsync(hosts, parallel, async (host, ct) =>
             {
                 var probeStarted = _timeProvider.GetTimestamp();
-                var probe = await FtpProbe.ProbeAsync(host, AppConstants.DefaultFtpPort, options.TryAnonymousLogin,
-                    ProbeTimeout, ct).ConfigureAwait(false);
+                FtpProbeResult? probe;
+                try
+                {
+                    probe = await FtpProbe.ProbeAsync(host, AppConstants.DefaultFtpPort, options.TryAnonymousLogin,
+                        ProbeTimeout, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    var done = Interlocked.Increment(ref scanned);
+                    if (done == hosts.Count || done % AppConstants.FtpScanConcurrency == 0)
+                    {
+                        FtpScanProgress?.Invoke(this, new FtpScanProgressEventArgs(network, done, hosts.Count));
+                    }
+                }
+
                 if (probe is null)
                 {
                     return;

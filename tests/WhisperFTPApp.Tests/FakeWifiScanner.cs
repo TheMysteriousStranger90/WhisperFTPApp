@@ -12,16 +12,21 @@ internal sealed class FakeWifiScanner : IWifiScannerService
     public event EventHandler<NetworkFoundEventArgs>? NetworkFound;
     public event EventHandler<NetworkConnectedEventArgs>? NetworkConnected;
     public event EventHandler<FtpServerFoundEventArgs>? FtpServerFound;
+    public event EventHandler<FtpScanProgressEventArgs>? FtpScanProgress;
 
     public int SubscriberCount =>
         (NetworkFound?.GetInvocationList().Length ?? 0)
         + (NetworkConnected?.GetInvocationList().Length ?? 0)
-        + (FtpServerFound?.GetInvocationList().Length ?? 0);
+        + (FtpServerFound?.GetInvocationList().Length ?? 0)
+        + (FtpScanProgress?.GetInvocationList().Length ?? 0);
 
     public void RaiseNetworkFound(WifiNetwork network) => NetworkFound?.Invoke(this, new NetworkFoundEventArgs(network));
 
     public void RaiseNetworkConnected(WifiNetwork network) =>
         NetworkConnected?.Invoke(this, new NetworkConnectedEventArgs(network));
+
+    public void RaiseFtpScanProgress(WifiNetwork network, int scanned, int total) =>
+        FtpScanProgress?.Invoke(this, new FtpScanProgressEventArgs(network, scanned, total));
 
     public void RaiseFtpServerFound(WifiNetwork network, FtpServerInfo server) =>
         FtpServerFound?.Invoke(this, new FtpServerFoundEventArgs(network, server));

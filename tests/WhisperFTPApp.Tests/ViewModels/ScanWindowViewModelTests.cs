@@ -78,12 +78,13 @@ public sealed class ScanWindowViewModelTests
     }
 
     [Fact]
-    public async Task ScannerEvents_UpdateNetworksServersAndCounters()
+    public void ScannerEvents_UpdateNetworksServersAndCounters()
     {
-        // Arrange
-        using var uiScheduler = new EventLoopScheduler();
+        // Arrange: synchronous handlers. The background-thread test above covers threading; an event loop here
+        // made the assertions race the handlers when the whole suite ran in parallel.
         var scanner = new FakeWifiScanner();
-        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System, uiScheduler);
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+            ImmediateScheduler.Instance);
         var network = FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55");
 
         // Act
@@ -91,7 +92,6 @@ public sealed class ScanWindowViewModelTests
         scanner.RaiseNetworkFound(network); // the same BSSID again replaces, never duplicates
         scanner.RaiseNetworkConnected(network);
         scanner.RaiseFtpServerFound(network, new FtpServerInfo { IpAddress = "192.168.1.10", Port = 21 });
-        await RunOnAsync(uiScheduler, () => 0); // everything queued before has been handled
 
         // Assert
         Assert.Single(viewModel.Networks);
@@ -154,5 +154,58 @@ public sealed class ScanWindowViewModelTests
 
         // Assert
         Assert.False(viewModel.TryAnonymousLogin);
+    }
+
+    [Fact]
+    public void FtpScanProgress_ShowsHostsScannedOutOfTheSubnet()
+    {
+        // Arrange
+        var scanner = new FakeWifiScanner();
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+            ImmediateScheduler.Instance);
+
+        // Act: a /23 has 509 other hosts
+        scanner.RaiseFtpScanProgress(FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55"), 120, 509);
+
+        // Assert
+        Assert.Equal(120, viewModel.ScannedHostsCount);
+        Assert.Equal(509, viewModel.TotalHostsCount);
+        Assert.Equal(100.0 * 120 / 509, viewModel.ScanProgress, precision: 6);
+    }
+
+    [Fact]
+    public void FtpServerFound_DoesNotCountAsAScannedHost()
+    {
+        // Arrange
+        var scanner = new FakeWifiScanner();
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+            ImmediateScheduler.Instance);
+        var network = FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55");
+
+        // Act: the old code bumped the host counter (and the progress, out of a fixed 254) per server found
+        scanner.RaiseFtpServerFound(network, new FtpServerInfo { IpAddress = "192.168.1.10" });
+
+        // Assert
+        Assert.Equal(1, viewModel.FoundFtpServersCount);
+        Assert.Equal(0, viewModel.ScannedHostsCount);
+        Assert.Equal(0, viewModel.ScanProgress);
+    }
+
+    [Fact]
+    public async Task ClearResultsCommand_ResetsTheProgress()
+    {
+        // Arrange
+        var scanner = new FakeWifiScanner();
+        using var viewModel = new ScanWindowViewModel(scanner, new LocalizationService(), TimeProvider.System,
+            ImmediateScheduler.Instance);
+        scanner.RaiseFtpScanProgress(FakeWifiScanner.CreateNetwork("HomeNet", "00:11:22:33:44:55"), 253, 253);
+
+        // Act
+        await viewModel.ClearResultsCommand.Execute();
+
+        // Assert
+        Assert.Equal(0, viewModel.ScannedHostsCount);
+        Assert.Equal(0, viewModel.TotalHostsCount);
+        Assert.Equal(0, viewModel.ScanProgress);
     }
 }
