@@ -1,18 +1,7 @@
-﻿using System.Windows.Input;
-using ReactiveUI;
+﻿namespace WhisperFTPApp.Models.Navigations;
 
-namespace WhisperFTPApp.Models.Navigations;
-
-public sealed class BreadcrumbItem : ReactiveObject
-{
-    public string Path { get; }
-    public string Display { get; }
-    public ICommand NavigateCommand { get; }
-
-    public BreadcrumbItem(string path, string display, Action<string> navigationAction)
-    {
-        Path = path;
-        Display = display;
-        NavigateCommand = ReactiveCommand.Create(() => navigationAction(Path));
-    }
-}
+/// <summary>
+/// One segment of the remote path bar. Plain data: clicking it runs the view model's single
+/// <c>NavigateToPathCommand</c> with <see cref="Path"/> as the parameter.
+/// </summary>
+public sealed record BreadcrumbItem(string Path, string Display);

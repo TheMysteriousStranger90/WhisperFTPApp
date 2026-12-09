@@ -1,9 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Reactive;
 using System.Reactive.Disposables;
-using System.Windows.Input;
 using ReactiveUI;
-using WhisperFTPApp.Commands;
 using WhisperFTPApp.Configurations;
 using WhisperFTPApp.Events;
 using WhisperFTPApp.Extensions;
@@ -34,27 +32,18 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         _ftpService = ftpService;
         _configurationFactory = configurationFactory;
 
-        NavigateCommand = ReactiveCommand.CreateFromTask<NavigationItem>(NavigateToItemAsync);
+        // One command for every breadcrumb; the clicked crumb passes its path as the parameter.
+        NavigateToPathCommand = ReactiveCommand.CreateFromTask<string>(NavigateToPathAsync);
         NavigateUpCommand = ReactiveCommand.CreateFromTask(NavigateUpAsync);
         NavigateToFolderCommand = ReactiveCommand.CreateFromTask<FileSystemItem>(NavigateToFolderAsync);
         RefreshCommand = ReactiveCommand.CreateFromTask(RefreshDirectoryAsync);
 
         _subscriptions.ReportErrorsTo(
             message => StatusChanged?.Invoke(this, new StatusChangedEventArgs(message)),
-            (NavigateCommand, nameof(NavigateCommand)),
+            (NavigateToPathCommand, nameof(NavigateToPathCommand)),
             (NavigateUpCommand, nameof(NavigateUpCommand)),
             (NavigateToFolderCommand, nameof(NavigateToFolderCommand)),
             (RefreshCommand, nameof(RefreshCommand)));
-
-        NavigateToPathCommand = new BreadcrumbNavigationCommand(path =>
-        {
-            if (!string.IsNullOrEmpty(path))
-            {
-                CurrentDirectory = path;
-                UpdateBreadcrumbs();
-                _ = RefreshDirectoryAsync();
-            }
-        });
     }
 
     public ObservableCollection<FileSystemItem> FtpItems => _ftpItems;
@@ -96,11 +85,10 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     public ObservableCollection<BreadcrumbItem> Breadcrumbs => _breadcrumbs;
     public ObservableCollection<FileSystemItem> SelectedFtpItems => _selectedFtpItems;
 
-    public ReactiveCommand<NavigationItem, Unit> NavigateCommand { get; }
+    public ReactiveCommand<string, Unit> NavigateToPathCommand { get; }
     public ReactiveCommand<Unit, Unit> NavigateUpCommand { get; }
     public ReactiveCommand<FileSystemItem, Unit> NavigateToFolderCommand { get; }
     public ReactiveCommand<Unit, Unit> RefreshCommand { get; }
-    public ICommand NavigateToPathCommand { get; }
 
     public event EventHandler<StatusChangedEventArgs>? StatusChanged;
 
@@ -204,9 +192,11 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         }
     }
 
-    private async Task NavigateToItemAsync(NavigationItem item, CancellationToken cancellationToken = default)
+    private async Task NavigateToPathAsync(string path, CancellationToken cancellationToken = default)
     {
-        CurrentDirectory = item.Path;
+        if (string.IsNullOrEmpty(path)) return;
+
+        CurrentDirectory = path;
         UpdateBreadcrumbs();
         await RefreshDirectoryAsync(cancellationToken).ConfigureAwait(true);
     }
@@ -216,20 +206,13 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
         _breadcrumbs.Clear();
         var parts = CurrentDirectory.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var path = "/";
-        _breadcrumbs.Add(new BreadcrumbItem(path, "Root", NavigateToPath));
+        _breadcrumbs.Add(new BreadcrumbItem(path, "Root"));
 
         foreach (var part in parts)
         {
             path = Path.Combine(path, part).Replace('\\', '/');
-            _breadcrumbs.Add(new BreadcrumbItem(path, part, NavigateToPath));
+            _breadcrumbs.Add(new BreadcrumbItem(path, part));
         }
-    }
-
-    private void NavigateToPath(string path)
-    {
-        CurrentDirectory = path;
-        UpdateBreadcrumbs();
-        _ = RefreshDirectoryAsync();
     }
 
     private void UpdateRemoteStats()
@@ -246,7 +229,7 @@ public sealed class RemoteFileViewModel : ReactiveObject, IDisposable
     public void Dispose()
     {
         _subscriptions.Dispose();
-        NavigateCommand.Dispose();
+        NavigateToPathCommand.Dispose();
         NavigateUpCommand.Dispose();
         NavigateToFolderCommand.Dispose();
         RefreshCommand.Dispose();

@@ -27,6 +27,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
     private string _statusMessage = string.Empty;
     private readonly IDisposable _backgroundSubscription;
     private readonly SettingsWindowViewModel _settingsViewModel;
+    private readonly ScanWindowViewModel _scanViewModel;
     private readonly CompositeDisposable _subscriptions = new();
 
     public MainWindowViewModel(
@@ -69,7 +70,9 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         _settingsViewModel = new SettingsWindowViewModel(settingsService, backgroundService, localizationService);
         _settingsViewModel.StatusChanged += (_, e) => StatusMessage = e.Message;
         var settingsView = new SettingsView { DataContext = _settingsViewModel };
-        var scanView = new ScanView { DataContext = new ScanWindowViewModel(scannerService) };
+        // Kept and disposed with this view model: it subscribes to the singleton scanner's events.
+        _scanViewModel = new ScanWindowViewModel(scannerService);
+        var scanView = new ScanView { DataContext = _scanViewModel };
 
         _mainView = mainView;
         _settingsView = settingsView;
@@ -240,6 +243,7 @@ public sealed class MainWindowViewModel : ReactiveObject, IDisposable
         _subscriptions.Dispose();
         _backgroundSubscription.Dispose();
         _settingsViewModel.Dispose();
+        _scanViewModel.Dispose();
         _connectionViewModel.Dispose();
         _localFileViewModel.Dispose();
         _remoteFileViewModel.Dispose();

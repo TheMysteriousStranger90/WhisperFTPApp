@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:viewModels="clr-namespace:WhisperFTPApp.ViewModels"
              xmlns:behaviors="clr-namespace:WhisperFTPApp.Behaviors"
+             xmlns:navigations="using:WhisperFTPApp.Models.Navigations"
              xmlns:i="using:Avalonia.Xaml.Interactivity"
              xmlns:ia="using:Avalonia.Xaml.Interactions.Core"
              x:DataType="viewModels:MainWindowViewModel"
@@ -18,9 +19,10 @@
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate>
+                        <DataTemplate x:DataType="navigations:BreadcrumbItem">
                             <Button Classes="link" Content="{Binding Display}"
-                                    Command="{Binding NavigateCommand}" />
+                                    Command="{Binding $parent[ItemsControl].((viewModels:MainWindowViewModel)DataContext).RemoteFiles.NavigateToPathCommand}"
+                                    CommandParameter="{Binding Path}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

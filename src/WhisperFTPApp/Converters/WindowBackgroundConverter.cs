@@ -1,54 +1,40 @@
 ﻿using System.Globalization;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
+using WhisperFTPApp.Logger;
 
 namespace WhisperFTPApp.Converters;
 
+/// <summary>Window background: a brush over the cached image, so switching backgrounds does not leak bitmaps.</summary>
 internal sealed class WindowBackgroundConverter : IValueConverter
 {
     public static readonly WindowBackgroundConverter Instance = new();
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "ImageBrush takes ownership of the Bitmap and will dispose it")]
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is string path)
+        if (value is not string path || string.IsNullOrWhiteSpace(path))
         {
-            try
-            {
-                if (path.StartsWith("avares://", StringComparison.Ordinal))
-                {
-                    var uri = new Uri(path);
-                    var stream = AssetLoader.Open(uri);
-                    var bitmap = new Bitmap(stream);
-                    return new ImageBrush(bitmap)
-                    {
-                        Stretch = Stretch.UniformToFill
-                    };
-                }
-
-                var fileBitmap = new Bitmap(path);
-                return new ImageBrush(fileBitmap)
-                {
-                    Stretch = Stretch.UniformToFill
-                };
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error loading background image: {ex.Message}");
-                return null;
-            }
+            return null;
         }
 
-        return null;
+        try
+        {
+            // The brush is cheap; the bitmap it draws is shared and owned by BitmapCache.
+            return new ImageBrush(BitmapCache.GetFullSize(path))
+            {
+                Stretch = Stretch.UniformToFill
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UriFormatException or ArgumentException
+                                       or UnauthorizedAccessException)
+        {
+            StaticFileLogger.LogError($"Error loading background image {path}: {ex.Message}");
+            return null;
+        }
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "ImageBrush takes ownership of the Bitmap and will dispose it")]
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        throw new NotImplementedException();
+        throw new NotSupportedException();
     }
 }
