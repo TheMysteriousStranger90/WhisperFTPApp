@@ -10,7 +10,5 @@ public class FtpServerInfo
     public string? ServerType { get; set; }
     public TimeSpan ResponseTime { get; set; }
     public bool SupportsSSL { get; set; }
-    public bool SupportsPasv { get; set; }
-    public IList<string> SupportedFeatures { get; } = new List<string>();
     public DateTime DiscoveredAt { get; set; }
 }

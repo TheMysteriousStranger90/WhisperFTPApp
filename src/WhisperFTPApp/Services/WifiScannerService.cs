@@ -364,43 +364,6 @@ internal sealed class WifiScannerService : IWifiScannerService, IDisposable
         }
     }
 
-    public async Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentNullException.ThrowIfNull(ssid);
-
-        StaticFileLogger.LogWarning($"Manual connection requested to network {ssid}");
-
-        try
-        {
-            var client = GetClient();
-            foreach (WlanClient.WlanInterface wlanInterface in client.Interfaces)
-            {
-                var target = wlanInterface.GetAvailableNetworkList(0)
-                    .FirstOrDefault(n => NetworkUtils.GetStringForSSID(n.dot11Ssid) == ssid);
-                if (target.dot11Ssid.SSIDLength == 0)
-                {
-                    continue;
-                }
-
-                wlanInterface.Connect(Wlan.WlanConnectionMode.Profile, Wlan.Dot11BssType.Infrastructure, ssid);
-                await Task.Delay(TimeSpan.FromSeconds(3), _timeProvider, cancellationToken).ConfigureAwait(false);
-
-                var connected = wlanInterface.InterfaceState == Wlan.WlanInterfaceState.Connected
-                                && NetworkUtils.GetStringForSSID(
-                                    wlanInterface.CurrentConnection.wlanAssociationAttributes.dot11Ssid) == ssid;
-                StaticFileLogger.LogInformation($"Connection to {ssid}: {(connected ? "succeeded" : "failed")}");
-                return connected;
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            StaticFileLogger.LogError($"Failed to connect to network {ssid}: {ex.Message}");
-        }
-
-        return false;
-    }
-
     public void StopScan()
     {
         CancellationTokenSource? scan;

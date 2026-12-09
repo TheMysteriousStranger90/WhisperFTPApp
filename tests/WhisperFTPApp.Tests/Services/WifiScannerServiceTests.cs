@@ -50,16 +50,4 @@ public sealed class WifiScannerServiceTests
         Assert.Same(wlanError, exception.InnerException);
     }
 
-    [Fact]
-    public async Task ConnectToNetworkAsync_WhenWlanIsUnavailable_ReturnsFalse()
-    {
-        // Arrange
-        using var service = new WifiScannerService(static WlanClient () => throw new Win32Exception(ErrorServiceNotActive), TimeProvider.System);
-
-        // Act
-        var connected = await service.ConnectToNetworkAsync("HomeNet", CancellationToken);
-
-        // Assert
-        Assert.False(connected);
-    }
 }

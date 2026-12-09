@@ -136,39 +136,4 @@ public sealed class FtpConnectionValidatorTests
         Assert.Equal("Address must use FTP protocol", result.ErrorMessage);
     }
 
-    [Theory]
-    [InlineData("/")]
-    [InlineData("/pub/files")]
-    public void ValidateRemotePath_WithRegularPath_ReturnsSuccess(string path)
-    {
-        // Act
-        var result = FtpConnectionValidator.ValidateRemotePath(path);
-
-        // Assert
-        Assert.True(result.IsValid);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public void ValidateRemotePath_WithMissingPath_ReturnsError(string? path)
-    {
-        // Act
-        var result = FtpConnectionValidator.ValidateRemotePath(path);
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Equal("Remote path is required", result.ErrorMessage);
-    }
-
-    [Fact]
-    public void ValidateRemotePath_WithParentTraversal_ReturnsError()
-    {
-        // Act
-        var result = FtpConnectionValidator.ValidateRemotePath("/pub/../etc");
-
-        // Assert
-        Assert.False(result.IsValid);
-        Assert.Equal("Path traversal not allowed", result.ErrorMessage);
-    }
 }

@@ -38,14 +38,4 @@ internal static class FtpConnectionValidator
         return ValidationResult.Success();
     }
 
-    public static ValidationResult ValidateRemotePath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return ValidationResult.Error("Remote path is required");
-
-        if (path.Contains("..", StringComparison.Ordinal))
-            return ValidationResult.Error("Path traversal not allowed");
-
-        return ValidationResult.Success();
-    }
 }

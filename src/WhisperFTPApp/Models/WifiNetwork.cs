@@ -19,7 +19,6 @@ public class WifiNetwork
     public bool FtpRequiresAuth { get; set; }
     public string? FtpBanner { get; set; }
     public string? FtpServerType { get; set; }
-    public IList<int> OpenPorts { get; } = new List<int>();
     public TimeSpan FtpResponseTime { get; set; }
     public FtpScanStatus ScanStatus { get; set; } = FtpScanStatus.NotScanned;
 

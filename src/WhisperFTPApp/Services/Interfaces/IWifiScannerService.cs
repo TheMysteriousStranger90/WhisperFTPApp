@@ -12,7 +12,6 @@ public interface IWifiScannerService
     /// <summary>Scans until <paramref name="token"/> is cancelled or <see cref="StopScan"/> is called.</summary>
     /// <exception cref="InvalidOperationException">Another scan is already running.</exception>
     Task<List<WifiNetwork>> ScanNetworksAsync(ScanOptions options, CancellationToken token);
-    Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default);
     void StopScan();
     void ClearScanCache();
 }

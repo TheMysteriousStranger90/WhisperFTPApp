@@ -208,52 +208,6 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
         }
     }
 
-    public async Task<bool> TestSecureConnectionAsync(FtpConfiguration configuration,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        StaticFileLogger.LogInformation("Testing SSL/TLS connection");
-
-        try
-        {
-            var host = GetHost(configuration);
-            var trustedThumbprints = await LoadTrustedThumbprintsAsync(configuration, host, cancellationToken)
-                .ConfigureAwait(false);
-            await using var testClient = CreateClient(configuration,
-                new CertificateValidator(host, configuration.Port, trustedThumbprints, timeProvider));
-            testClient.Config.EncryptionMode = configuration.UseImplicitTls
-                ? FtpEncryptionMode.Implicit
-                : FtpEncryptionMode.Explicit;
-
-            await testClient.Connect(cancellationToken).ConfigureAwait(false);
-
-            if (testClient.IsConnected)
-            {
-                StaticFileLogger.LogInformation("SSL connection successful");
-                await testClient.Disconnect(cancellationToken).ConfigureAwait(false);
-                return true;
-            }
-
-            return false;
-        }
-        catch (FtpSecurityNotAvailableException ex)
-        {
-            StaticFileLogger.LogError($"Server does not support SSL/TLS: {ex.Message}");
-            return false;
-        }
-        catch (FtpAuthenticationException ex)
-        {
-            StaticFileLogger.LogError($"SSL authentication failed: {ex.Message}");
-            return false;
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"SSL connection failed: {ex.Message}");
-            return false;
-        }
-    }
-
     public async Task<IEnumerable<FileSystemItem>> ListDirectoryAsync(
         FtpConfiguration configuration,
         string path = "/",
@@ -381,53 +335,6 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
         }
     }
 
-    public async Task<bool> DirectoryExistsAsync(
-        FtpConfiguration configuration,
-        string remotePath,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentNullException.ThrowIfNull(remotePath);
-
-        try
-        {
-            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
-            var client = session.Client;
-            return await client.DirectoryExists(remotePath, cancellationToken).ConfigureAwait(false);
-        }
-        catch (FtpCommandException ex)
-        {
-            StaticFileLogger.LogWarning($"FTP error checking directory {remotePath}: {ex.CompletionCode}");
-            return false;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    public async Task<string> GetWorkingDirectoryAsync(
-        FtpConfiguration configuration,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        try
-        {
-            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
-            var client = session.Client;
-            var directory = await client.GetWorkingDirectory(cancellationToken).ConfigureAwait(false);
-
-            StaticFileLogger.LogInformation($"Current working directory: {directory}");
-            return directory;
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Failed to get working directory: {ex.Message}");
-            return "/";
-        }
-    }
-
     public async Task UploadFileAsync(
         FtpConfiguration configuration,
         string localPath,
@@ -526,67 +433,6 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
         throw new IOException(
             $"Upload failed after {maxRetries} attempts for {remotePath}: " +
             $"{lastException?.Message ?? "Unknown error"}", lastException);
-    }
-
-    public async Task UploadFileWithResumeAsync(
-        FtpConfiguration configuration,
-        string localPath,
-        string remotePath,
-        IProgress<double>? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentNullException.ThrowIfNull(localPath);
-        ArgumentNullException.ThrowIfNull(remotePath);
-
-        StaticFileLogger.LogInformation($"Starting upload with resume support: {localPath} -> {remotePath}");
-
-        try
-        {
-            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
-            var client = session.Client;
-
-            Progress<FtpProgress>? ftpProgress = null;
-            if (progress != null)
-            {
-                ftpProgress = new Progress<FtpProgress>(p => progress.Report(p.Progress));
-            }
-
-            var result = await client.UploadFile(
-                localPath,
-                remotePath,
-                FtpRemoteExists.Resume,
-                true,
-                FtpVerify.None,
-                ftpProgress,
-                cancellationToken).ConfigureAwait(false);
-
-            if (result == FtpStatus.Success || result == FtpStatus.Skipped)
-            {
-                StaticFileLogger.LogInformation($"Upload with resume completed: {remotePath}");
-            }
-            else
-            {
-                StaticFileLogger.LogWarning($"Upload finished with status: {result}");
-            }
-        }
-        catch (FtpCommandException ex) when (ex.CompletionCode is "550" or "552" or "553")
-        {
-            StaticFileLogger.LogError(
-                $"Upload with resume permanently failed for {remotePath}: {ex.CompletionCode} - {ex.Message}");
-            throw;
-        }
-        catch (FtpMissingSocketException ex)
-        {
-            StaticFileLogger.LogError($"Upload with resume lost connection for {remotePath}: {ex.Message}");
-            await ResetClientAsync().ConfigureAwait(false);
-            throw;
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Upload with resume failed: {ex.Message}");
-            throw;
-        }
     }
 
     public async Task DownloadFileAsync(
@@ -724,44 +570,6 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
         }
     }
 
-    public async Task RenameAsync(
-        FtpConfiguration configuration,
-        string currentName,
-        string newName,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentNullException.ThrowIfNull(currentName);
-        ArgumentNullException.ThrowIfNull(newName);
-
-        StaticFileLogger.LogInformation($"Renaming {currentName} to {newName}");
-
-        try
-        {
-            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
-            var client = session.Client;
-            await client.Rename(currentName, newName, cancellationToken).ConfigureAwait(false);
-
-            StaticFileLogger.LogInformation("Renamed successfully");
-        }
-        catch (FtpCommandException ex)
-        {
-            var reason = ex.CompletionCode switch
-            {
-                "550" => "source not found or access denied",
-                "553" => "target file name not allowed",
-                _ => $"FTP error {ex.CompletionCode}"
-            };
-            StaticFileLogger.LogError($"Rename failed ({currentName} -> {newName}): {reason} - {ex.Message}");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Rename failed: {ex.Message}");
-            throw;
-        }
-    }
-
     public async Task<bool> FileExistsAsync(
         FtpConfiguration configuration,
         string remotePath,
@@ -781,96 +589,6 @@ internal sealed class FtpService(ICertificateTrustStore certificateTrustStore, T
         catch (FtpCommandException ex) when (ex.CompletionCode == "550")
         {
             return false;
-        }
-    }
-
-    public async Task<long?> GetFileSizeAsync(
-        FtpConfiguration configuration,
-        string remotePath,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentNullException.ThrowIfNull(remotePath);
-
-        // null = the server cannot tell (file missing, SIZE not supported); connection errors propagate.
-        try
-        {
-            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
-            var client = session.Client;
-            var size = await client.GetFileSize(remotePath, -1, cancellationToken).ConfigureAwait(false);
-            return size >= 0 ? size : null;
-        }
-        catch (FtpCommandException ex)
-        {
-            StaticFileLogger.LogWarning(
-                $"Server did not report the size of {remotePath}: {ex.CompletionCode} - {ex.Message}");
-            return null;
-        }
-    }
-
-    public async Task<DateTime?> GetFileModifiedTimeAsync(
-        FtpConfiguration configuration,
-        string remotePath,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentNullException.ThrowIfNull(remotePath);
-
-        // null = the server cannot tell (file missing, MDTM not supported); connection errors propagate.
-        try
-        {
-            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
-            var client = session.Client;
-            var modified = await client.GetModifiedTime(remotePath, cancellationToken).ConfigureAwait(false);
-            return modified == DateTime.MinValue ? null : modified;
-        }
-        catch (FtpCommandException ex)
-        {
-            StaticFileLogger.LogWarning(
-                $"Server did not report the modified time of {remotePath}: {ex.CompletionCode} - {ex.Message}");
-            return null;
-        }
-    }
-
-    public async Task<FileSystemItem> GetFileDetailsAsync(
-        FtpConfiguration configuration,
-        string remotePath,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentNullException.ThrowIfNull(remotePath);
-
-        try
-        {
-            await using var session = await OpenSessionAsync(configuration, cancellationToken).ConfigureAwait(false);
-            var client = session.Client;
-            var size = await client.GetFileSize(remotePath, -1, cancellationToken).ConfigureAwait(false);
-            var modified = await client.GetModifiedTime(remotePath, cancellationToken).ConfigureAwait(false);
-
-            var fileItem = new FileSystemItem
-            {
-                Name = Path.GetFileName(remotePath),
-                FullPath = remotePath,
-                IsDirectory = false,
-                Size = size,
-                Modified = modified,
-                Type = Path.GetExtension(remotePath)
-            };
-
-            StaticFileLogger.LogInformation(
-                $"File details retrieved - Name: {fileItem.Name}, Size: {fileItem.Size}, Modified: {fileItem.Modified}");
-
-            return fileItem;
-        }
-        catch (FtpCommandException ex) when (ex.CompletionCode == "550")
-        {
-            StaticFileLogger.LogError($"File not found or access denied: {remotePath}");
-            throw;
-        }
-        catch (Exception ex)
-        {
-            StaticFileLogger.LogError($"Failed to get file details: {ex.Message}");
-            throw;
         }
     }
 

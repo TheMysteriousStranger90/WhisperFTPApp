@@ -115,25 +115,12 @@ internal sealed class FakeFtpService : IFtpService
 
     public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-    public Task<bool> TestSecureConnectionAsync(FtpConfiguration configuration,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
     public Task DeleteDirectoryAsync(FtpConfiguration configuration, string path,
         CancellationToken cancellationToken = default)
     {
         Deleted.Enqueue(path);
         return Task.CompletedTask;
     }
-
-    public Task<bool> DirectoryExistsAsync(FtpConfiguration configuration, string remotePath,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-    public Task<string> GetWorkingDirectoryAsync(FtpConfiguration configuration,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-    public Task UploadFileWithResumeAsync(FtpConfiguration configuration, string localPath, string remotePath,
-        IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
 
     public Task DeleteFileAsync(FtpConfiguration configuration, string remotePath,
         CancellationToken cancellationToken = default)
@@ -142,15 +129,4 @@ internal sealed class FakeFtpService : IFtpService
         return Task.CompletedTask;
     }
 
-    public Task RenameAsync(FtpConfiguration configuration, string currentName, string newName,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-    public Task<long?> GetFileSizeAsync(FtpConfiguration configuration, string remotePath,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-    public Task<DateTime?> GetFileModifiedTimeAsync(FtpConfiguration configuration, string remotePath,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-    public Task<FileSystemItem> GetFileDetailsAsync(FtpConfiguration configuration, string remotePath,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }

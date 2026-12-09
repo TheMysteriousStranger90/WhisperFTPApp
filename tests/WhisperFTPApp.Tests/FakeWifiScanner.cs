@@ -35,9 +35,6 @@ internal sealed class FakeWifiScanner : IWifiScannerService
         return Task.FromResult(new List<WifiNetwork>());
     }
 
-    public Task<bool> ConnectToNetworkAsync(string ssid, CancellationToken cancellationToken = default) =>
-        Task.FromResult(false);
-
     public void StopScan()
     {
     }

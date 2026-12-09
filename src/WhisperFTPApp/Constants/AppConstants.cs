@@ -19,5 +19,4 @@ internal static class AppConstants
     public const int DefaultMaxRetries = 3;
     public const int DefaultRetryDelay = 3000;
     public const int FtpScanConcurrency = 10;
-    public const int ConnectionRetryBaseDelay = 2000;
 }
